@@ -1120,7 +1120,7 @@ Jelölés: ★ = biztonsági vagy adatvesztési kockázat – erős modellel ír
 ### S2 – környezet és munkaterületek
 | # | Csomag | Tartalom | Elfogadás | Olvasmány |
 |---|---|---|---|---|
-| 2.1 ★ | `Ctx` és `WorkspaceContext` | 6.2 szerint: az állapot kiemelése, a statikus mezők tulajdonsággá alakítása, belépés minden kérés és háttérmunka elején. | Teszt: két munkaterület párhuzamos kérései 1000 ismétlésben sem keverednek; belépés nélküli hozzáférés kivétel; a statikusmező-teszt zöld; golden zöld. | 6.1–6.2, 14.5 |
+| 2.1 ★ ✅ (2026-12-23, PR #10) | `Ctx` és `WorkspaceContext` | 6.2 szerint: az állapot kiemelése, a statikus mezők tulajdonsággá alakítása, belépés minden kérés és háttérmunka elején. | Teszt: két munkaterület párhuzamos kérései 1000 ismétlésben sem keverednek; belépés nélküli hozzáférés kivétel; a statikusmező-teszt zöld; golden zöld. | 6.1–6.2, 14.5 |
 | 2.2 | Nyilvántartás és elrendezés | `WorkspaceRegistry`, `rendszer\munkateruletek.json`, lusta betöltés, kiürítés, több `Guard`-gyökér + munkaterületenkénti őr (6.3–6.4). | Létrehozás, átnevezés, „törlés” (átnevezéssel) teszttel; egy munkaterület kódja nem tud a másikba írni (teszt). | 6.3–6.4 |
 | 2.3 | API-címek és felület | `/api/ws/{id}/…` és `/api/sys/…`; `api()` / `post()` előtag; munkaterület-választó a fejlécben; új munkaterület varázsló (név, API-kulcs, állomás). | A felület két munkaterület között vált újratöltés nélkül; a fordítások megvannak mind a 4 nyelven. | 6.5, 12. |
 
