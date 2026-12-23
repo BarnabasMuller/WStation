@@ -36,6 +36,7 @@ namespace WStation.Core
             Line("Programmappa: " + src.Base);
             string tmp = Path.Combine(Path.GetTempPath(), "BudaorsIdojarasTeszt");
             Guard.SetRoot(tmp);   // a teszt csak a saját ideiglenes mappájába írhat
+            IDisposable testScope = null;
             try
             {
                 // a data mappából, vagy (régi elrendezésnél) a programmappából
@@ -47,6 +48,8 @@ namespace WStation.Core
                 if (Directory.Exists(tmp)) Directory.Delete(tmp, true);
                 Directory.CreateDirectory(tmp);
                 var a = Layout.For(Path.Combine(tmp, "A"));
+                // 2.2: az önteszt külön munkaterületben fut (L csak olvasható); az őre az egész ideiglenes mappát engedi (A és B is ott van)
+                testScope = Ctx.Enter(new WorkspaceContext(a, new WorkspaceGuard(tmp), null));
                 a.Ensure(); Directory.CreateDirectory(a.DlApp);
                 foreach (var f in csvs) File.Copy(f, Path.Combine(a.Data, Path.GetFileName(f)));
                 if (File.Exists(srcIni)) File.Copy(srcIni, a.DlIni);
@@ -147,7 +150,7 @@ namespace WStation.Core
                     Ok(big.Any(g => (g.To - g.From) / 3600 == 15 && Tz.Local(g.To).Month == 3 && Tz.Local(g.To).Day == 9), "A 15 órás hiány (03-08 → 03-09) megtalálva");
                 }
                 // a grafikon adatában a hiánynál null pont van (a vonal megszakad)
-                AppState.Data = ds; AppState.S = s; AppState.L = a;
+                AppState.Data = ds; AppState.S = s;
                 var g0 = big.Count > 0 ? big[0] : ds.Gaps.FirstOrDefault();
                 if (g0 != null)
                 {
@@ -392,6 +395,7 @@ namespace WStation.Core
             }
             finally
             {
+                if (testScope != null) testScope.Dispose();
                 try { if (Directory.Exists(tmp)) Directory.Delete(tmp, true); } catch { }
             }
             return Finish(src);

@@ -16,7 +16,7 @@ namespace WStation.Core
     {
         // 2.1: az állapot a munkaterület-környezetben van (WorkspaceContext, PLAN-3.0 6.2); ezek a tulajdonságok onnan olvasnak.
         // A ref-fel átadott mezők (busy, DownloadSerial) a hívási helyen Ctx.Current.<mező>.
-        public static Layout L { get { return Ctx.Current.L; } set { Ctx.Current.L = value; } }
+        public static Layout L { get { return Ctx.Current.L; } }
         public static Settings S { get { return Ctx.Current.S; } set { Ctx.Current.S = value; } }
         public static Dataset Data { get { return Ctx.Current.Data; } set { Ctx.Current.Data = value; } }
         public static string Status { get { return Ctx.Current.Status; } set { Ctx.Current.Status = value; } } // loading | downloading | ready | nodata | error

@@ -15,17 +15,48 @@ static class Guard
     static string root;
     public static string Root { get { return root; } }
 
+    // 2.2: további engedélyezett gyökerek (a csatolt, otthonmappán kívüli munkaterületek – PLAN-3.0 6.3). Üresen a viselkedés a régi.
+    static string[] extraRoots = new string[0];
+    static readonly object rootsLock = new object();
+
+    // 2.2: kiegészítő ellenőrzés (munkaterületenkénti őr): a gyökér-ellenőrzés UTÁN fut a teljes útvonalra, és kivételt dob, ha tiltja.
+    // Alapból null: ekkor semmi nem változik (a telepítő és a letöltő így, módosítás nélkül használja ezt a fájlt).
+    public static Action<string> Check;
+
     public static void SetRoot(string dir)
     {
         root = Path.GetFullPath(dir).TrimEnd(Path.DirectorySeparatorChar);
+    }
+
+    // újabb engedélyezett gyökér (többször hívható; ugyanaz a mappa nem kerül be kétszer)
+    public static void AddRoot(string dir)
+    {
+        string r = Path.GetFullPath(dir).TrimEnd(Path.DirectorySeparatorChar);
+        lock (rootsLock)
+        {
+            foreach (var e in extraRoots) if (e.Equals(r, StringComparison.OrdinalIgnoreCase)) return;
+            var n = new string[extraRoots.Length + 1];
+            Array.Copy(extraRoots, n, extraRoots.Length);
+            n[n.Length - 1] = r;
+            extraRoots = n;
+        }
+    }
+
+    static bool InRoot(string full, string r)
+    {
+        return full.Equals(r, StringComparison.OrdinalIgnoreCase) || full.StartsWith(r + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
     }
 
     public static string P(string path)
     {
         if (root == null) throw new InvalidOperationException("Guard: nincs beállítva a programmappa.");
         string full = Path.GetFullPath(path);
-        if (!(full.Equals(root, StringComparison.OrdinalIgnoreCase) || full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)))
+        bool ok = InRoot(full, root);
+        if (!ok) foreach (var r in extraRoots) if (InRoot(full, r)) { ok = true; break; }
+        if (!ok)
             throw new UnauthorizedAccessException("Biztonsági őr: a program csak a saját mappájába írhat (" + root + "), ide nem: " + full);
+        var chk = Check;
+        if (chk != null) chk(full);
         return full;
     }
 
