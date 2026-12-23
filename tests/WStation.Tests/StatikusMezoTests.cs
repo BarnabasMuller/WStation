@@ -27,6 +27,8 @@ namespace WStation.Tests
                 "a Megjelenítő magja nem olvassa – a WorkspaceContext-be a DlConfig-gal együtt kerül (S3, 8.1)" },
             // írásőr (6.2 leltár: folyamatszintű, több gyökérrel – 2.2)
             { "WStation.Core.Common.Guard.root", "folyamatszintű írásőr; több gyökér és munkaterületenkénti őr: 2.2 (PLAN-3.0 6.3)" },
+            { "WStation.Core.Common.Guard.extraRoots", "folyamatszintű írásőr: a csatolt munkaterületek további engedélyezett gyökerei (2.2, PLAN-3.0 6.3); csak bővül, másolással" },
+            { "WStation.Core.Common.Guard.Check", "folyamatszintű írásőr: a munkaterületenkénti őr horga (2.2, PLAN-3.0 6.3 – ws.Guard); a gazda egyszer köti be, az állapotot a WorkspaceContext.Guard tartja" },
             // önteszt (--teszt): egy külön folyamat egyszeri futása, nem munkaterület-állapot
             { "WStation.Core.SelfTest.ok", "önteszt-számláló: a --teszt külön folyamatban, egyszer fut" },
             { "WStation.Core.SelfTest.fail", "önteszt-számláló: a --teszt külön folyamatban, egyszer fut" },

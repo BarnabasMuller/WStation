@@ -13,14 +13,26 @@ namespace WStation.Core
     /// </summary>
     sealed class WorkspaceContext
     {
-        public WorkspaceContext(Layout l)
+        public WorkspaceContext(Layout l) : this(l, null, null) { }
+
+        /// <summary>2.2: a nyilvántartás ezt használja – <paramref name="guard"/> a munkaterületenkénti őr (alapból: a <c>l.Base</c> mappa), <paramref name="id"/> az azonosító.</summary>
+        public WorkspaceContext(Layout l, WorkspaceGuard guard, string id)
         {
             L = l ?? throw new ArgumentNullException(nameof(l));
+            Guard = guard ?? new WorkspaceGuard(l.Base);
+            Id = id;
+            WorkspaceGuard.Install();   // a Guard horog a munkaterületi őrhöz (egyszer, ártalmatlanul ismételhető)
         }
 
+        /// <summary>A munkaterület azonosítója a nyilvántartásban (<c>[a-z0-9]{1,16}</c>); nyilvántartáson kívüli (teszt, önteszt) környezetnél <c>null</c>.</summary>
+        public readonly string Id;
+
+        /// <summary>2.2: a munkaterület írásőre – a <see cref="Common.Guard"/> minden írásnál ezt is megkérdezi, ha a kód ebben a környezetben fut (PLAN-3.0 6.3).</summary>
+        public readonly WorkspaceGuard Guard;
+
         // ---- AppState (Api.cs)
-        /// <summary>A munkaterület mappái. Írható: az önteszt a saját ideiglenes mappájára állítja (a 2.x-ben is így volt).</summary>
-        public Layout L;
+        /// <summary>A munkaterület mappái. Csak olvasható (2.2): az őr (<see cref="Guard"/>) a mappához kötött; az önteszt külön munkaterületbe lép.</summary>
+        public readonly Layout L;
         public Settings S = new Settings();
         public volatile Dataset Data;
         public volatile string Status = "loading"; // loading | downloading | ready | nodata | error

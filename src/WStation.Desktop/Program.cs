@@ -75,12 +75,27 @@ namespace WStation.Desktop
 
             // mappák létrehozása, régi (egy mappás) elrendezés átalakítása
             // (1.6: a WebView2 DLL-ek a csomagból, a program mellől töltődnek be – a 2.x kicsomagolása megszűnt)
-            var L = Layout.For(dir);
             Guard.SetRoot(dir);   // innentől a program csak a saját mappájába írhat
+            // 2.2: az alap munkaterületet a nyilvántartás adja (rendszer\munkateruletek.json; hiányzó fájlt létrehoz, sérültet félretesz)
+            WorkspaceRegistry registry;
+            WorkspaceContext ws;
+            try
+            {
+                Guard.CreateDirectory(dir);
+                registry = new WorkspaceRegistry(dir);
+                ws = registry.Open(WorkspaceRegistry.BaseId, load: false);   // a betöltést lent a 2.x sorrendje szerint indítjuk
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("A program nem tud írni ebbe a mappába:\n" + dir + "\n\n" + ex.Message + "\n\nTedd a programot egy saját mappába (pl. Dokumentumok\\Időjárás).",
+                    "WStation", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return 5;
+            }
+            var L = ws.L;
             // 2.1: az (egyetlen, alap) munkaterület; a főszál a Main végéig benne marad (a felületi szál eseményei is ezt látják),
             // a szerver minden kérésnél, a háttérmunkák az induláskor belépnek (PLAN-3.0 6.2)
-            var ws = new WorkspaceContext(L);
             using var wsScope = Ctx.Enter(ws);
+            if (registry.Notice != null) Log(registry.Notice);
             try
             {
                 L.Ensure();
