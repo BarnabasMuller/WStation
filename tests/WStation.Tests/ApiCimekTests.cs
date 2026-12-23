@@ -132,7 +132,9 @@ namespace WStation.Tests
                     if (cookie) m.Headers.Add("Cookie", "wst_" + s.Port + "=" + s.Token);
                     if (fej != null) m.Headers.Add("X-Idojaras", fej);
                     if (origin != null) m.Headers.Add("Origin", origin);
-                    if (host != null) m.Headers.Host = host;
+                    // Az idegen Host-ú kérés külön kapcsolaton megy: a kezelt (linuxos) HttpListener maga utasítja el és bontja a kapcsolatot,
+                    // és ha a következő kérés ugyanarra a kapcsolatra kerülne, versenyhelyzet miatt hibás, 200-as státuszú válasz jöhetne.
+                    if (host != null) { m.Headers.Host = host; m.Headers.ConnectionClose = true; }
                     using var v = await http.SendAsync(m);
                     return (int)v.StatusCode;
                 }
@@ -157,6 +159,7 @@ namespace WStation.Tests
                 Assert.Equal(404, await Kuld("/api/status", false));
 
                 // „..” és kódolt alakok nyersen küldve (a HttpClient már a küldés előtt átírná)
+                Assert.Equal(200, await Nyers(s, "/api/ws/alap/status"));   // a nyers kérés eljut a kiszolgálóig, nem a figyelő utasítja el
                 foreach (var c in new[] { "/api/ws/alap/../alap/status", "/api/ws/x/../alap/status", "/api/ws/%2e%2e/alap/status", "/api/ws/%61lap/status", "/api//ws/alap/status", "/api/ws/alap/%2e%2e/%2e%2e/sys/info" })
                 {
                     int st = await Nyers(s, c);
@@ -169,9 +172,9 @@ namespace WStation.Tests
         static async Task<int> Nyers(Server s, string cim)
         {
             using var c = new TcpClient();
-            await c.ConnectAsync(IPAddress.Loopback, s.Port);
+            await c.ConnectAsync("localhost", s.Port);   // névvel: Linuxon a HttpListener a localhost-nak csak az egyik címén (::1 vagy 127.0.0.1) figyel
             using var st = c.GetStream();
-            await st.WriteAsync(Encoding.ASCII.GetBytes("GET " + cim + " HTTP/1.1\r\nHost: 127.0.0.1:" + s.Port + "\r\nCookie: wst_" + s.Port + "=" + s.Token + "\r\nConnection: close\r\n\r\n"));
+            await st.WriteAsync(Encoding.ASCII.GetBytes("GET " + cim + " HTTP/1.1\r\nHost: localhost:" + s.Port + "\r\nCookie: wst_" + s.Port + "=" + s.Token + "\r\nConnection: close\r\n\r\n"));
             using var rd = new StreamReader(st, Encoding.ASCII);
             return int.Parse((await rd.ReadLineAsync())!.Split(' ')[1]);
         }
