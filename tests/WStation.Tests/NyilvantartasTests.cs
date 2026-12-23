@@ -665,6 +665,87 @@ namespace WStation.Tests
             Assert.Empty(Directory.GetFiles(Path.Combine(b.Folder, "data"), "tiltott*"));
         }
 
+        // ------------------------------------------------------------------ hibás kiírás és hibás betöltő
+
+        /// <summary>Az írás hibájának előidézése (Linuxon is): a .tmp helyén azonos nevű mappa áll, így a nyilvántartás kiírása elbukik.</summary>
+        static string TmpAkadaly(WorkspaceRegistry reg)
+        {
+            string tmp = reg.FilePath + ".tmp";
+            Directory.CreateDirectory(tmp);
+            return tmp;
+        }
+
+        [Fact]
+        public void Sikertelen_kiirasnal_a_letrehozott_munkaterulet_nem_marad_a_memoriaban()
+        {
+            string otthon = UjOtthon();
+            var reg = Uj(otthon);
+            string akadaly = TmpAkadaly(reg);
+            Assert.ThrowsAny<Exception>(() => reg.Create("Elhibázott"));
+            Assert.Single(reg.List());                                   // a memória a lemezt mutatja
+            Directory.Delete(akadaly);
+
+            var jo = reg.Create("Jó");                                   // a következő sikeres írás nem ment csendben mást
+            Assert.Equal(new[] { "alap", jo.Id }.OrderBy(x => x), reg.List().Select(x => x.Id).OrderBy(x => x));
+            Assert.DoesNotContain("Elhibázott", File.ReadAllText(reg.FilePath));
+            Assert.Equal(2, Uj(otthon).List().Count);
+        }
+
+        [Fact]
+        public void Sikertelen_kiirasnal_a_csatolt_munkaterulet_nem_marad_a_memoriaban()
+        {
+            string otthon = UjOtthon();
+            var reg = Uj(otthon);
+            string kulso = Kulso();
+            string akadaly = TmpAkadaly(reg);
+            Assert.ThrowsAny<Exception>(() => reg.Attach("Kint", kulso));
+            Assert.Single(reg.List());
+            Directory.Delete(akadaly);
+
+            reg.Create("Más");
+            Assert.DoesNotContain("Kint", File.ReadAllText(reg.FilePath));
+            Assert.Equal(2, reg.List().Count);
+        }
+
+        /// <summary>Elsőre hibázó, másodszorra sikeres betöltő.</summary>
+        static WorkspaceRegistry ElsoreHibazo(string otthon, out int[] hivasok)
+        {
+            var n = new int[1];
+            hivasok = n;
+            return new WorkspaceRegistry(otthon, true, ws =>
+            {
+                if (++n[0] == 1) throw new IOException("a meghajtó nem érhető el");
+                ws.Status = "ready";
+            });
+        }
+
+        [Fact]
+        public void Hibas_betolto_utan_az_Open_a_kovetkezo_hivasra_ujra_probalja()
+        {
+            var reg = ElsoreHibazo(UjOtthon(), out var n);
+            var a = reg.Create("Kert");
+            Assert.Throws<IOException>(() => reg.Open(a.Id));
+            Assert.False(reg.IsLoaded(a.Id));
+            var ws = reg.Open(a.Id);
+            Assert.Equal(2, n[0]);
+            Assert.Equal("ready", ws.Status);
+            Assert.True(reg.IsLoaded(a.Id));
+        }
+
+        [Fact]
+        public void Hibas_betolto_utan_az_Enter_a_kovetkezo_hivasra_ujra_probalja_es_nem_hagy_lease_t()
+        {
+            var reg = ElsoreHibazo(UjOtthon(), out var n);
+            var a = reg.Create("Kert");
+            Assert.Throws<IOException>(() => reg.Enter(a.Id));
+            Assert.False(reg.IsLoaded(a.Id));
+            Assert.False(Ctx.HasCurrent);
+            using (var l = reg.Enter(a.Id))
+                Assert.Equal("ready", l.Workspace.Status);
+            Assert.Equal(2, n[0]);
+            reg.Remove(a.Id);                                            // nem maradt beragadt használat: törölhető
+        }
+
         // ------------------------------------------------------------------ szerkezet
 
         [Fact]

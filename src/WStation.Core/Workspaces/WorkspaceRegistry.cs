@@ -172,7 +172,8 @@ namespace WStation.Core
                     Guard.CreateDirectory(l.DlApp);
                 }
                 var e = new Entry { Id = id, Name = name, Mappa = WorkspacesDirName + "/" + id, Folder = folder, Raw = new Dictionary<string, object>() };
-                Mutate(() => entries.Add(e));
+                try { Mutate(() => entries.Add(e)); }
+                catch { entries.Remove(e); throw; }   // a kiírás nem sikerült: a memória is a lemezt mutassa (a létrehozott üres mappa megmarad, a rajta lévő azonosító többé nem kerül elő)
                 return Info(e);
             }
         }
@@ -200,7 +201,8 @@ namespace WStation.Core
                 if (id == null) throw new InvalidOperationException("Nem sikerült szabad azonosítót képezni, próbáld újra.");
                 e.Id = id;
                 Guard.AddRoot(full);
-                Mutate(() => entries.Add(e));
+                try { Mutate(() => entries.Add(e)); }
+                catch { entries.Remove(e); throw; }   // a kiírás nem sikerült: a memória is a lemezt mutassa
                 return Info(e);
             }
         }
@@ -276,7 +278,11 @@ namespace WStation.Core
             lock (gate)
             {
                 var s = OpenSlot(id, out bool created);
-                if (created && load) loader(s.Ws);
+                if (created && load)
+                {
+                    try { loader(s.Ws); }
+                    catch { DropSlot(s.Ws.Id, s); throw; }   // sikertelen betöltés után a következő hívás újra próbálja
+                }
                 return s.Ws;
             }
         }
@@ -293,10 +299,17 @@ namespace WStation.Core
                 if (created)
                 {
                     try { loader(s.Ws); }
-                    catch { s.Leases--; throw; }
+                    catch { s.Leases--; DropSlot(s.Ws.Id, s); throw; }
                 }
             }
             return new WorkspaceLease(s.Ws, Ctx.Enter(s.Ws), () => { lock (gate) { s.Leases--; s.LastUsedUtc = Clock.UtcNow; } });
+        }
+
+        // (a zár alatt hívandó) csak akkor veszi ki a slotot, ha még az a példány van benne
+        void DropSlot(string id, Slot s)
+        {
+            Slot cur;
+            if (slots.TryGetValue(id, out cur) && ReferenceEquals(cur, s)) slots.Remove(id);
         }
 
         Slot OpenSlot(string id, out bool created)
