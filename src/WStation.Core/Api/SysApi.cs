@@ -151,7 +151,7 @@ namespace WStation.Core
             // az érték maga soha nem kerül az üzenetbe, naplóba vagy a válaszba
             if (!StationSetup.ValidKey(key)) throw new SysError(400, "Az API-kulcs csak betűkből és számokból állhat (általában 32 karakter).");
             if (!StationSetup.ValidStation(station)) throw new SysError(400, "Az állomásazonosító csak betűkből és számokból állhat (pl. IBUDAP123).");
-            var seed = UiSettings.SeedForNew();   // az alap nyelve, mértékegységei, témája – a kulcs és az állomás nem
+            var seed = UiSettings.SeedForNew();   // az alap nyelve, mértékegységei, témája, betűmérete – a kulcs és az állomás nem
             object l;
             string lang = seed.TryGetValue("lang", out l) && Langs.Exists((string)l) ? (string)l : "hu";
             WorkspaceInfo info;
@@ -210,6 +210,7 @@ namespace WStation.Core
         static string Select(Request r)
         {
             var info = Target(r, Fields(r));
+            r.Registry.SetViewed(info.Id);
             bool ok = false;
             try { ok = UiSettings.SaveWorkspace(info.Id); }
             catch (Exception ex) when (IsFileError(ex)) { AppState.Log("A választott munkaterület nem menthető: " + ex.Message); }

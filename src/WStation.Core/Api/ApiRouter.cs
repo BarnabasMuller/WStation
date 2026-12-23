@@ -45,6 +45,7 @@ namespace WStation.Core
             try
             {
                 if (registry.Find(id) == null) return NoWorkspace();
+                registry.SetViewed(id);   // munkaterületi kérést csak a felület küld, mindig arra, amelyiket mutatja
                 lease = registry.Enter(id);
             }
             catch (KeyNotFoundException) { return NoWorkspace(); }   // a keresés és a belépés között törölték

@@ -2298,7 +2298,7 @@
   "A munkaterület neve legfeljebb 60 karakter lehet": "The workspace name can be at most 60 characters long",
   "A munkaterület törölve. A mappája átnevezve megmaradt": "Workspace deleted. Its folder was renamed and kept",
   "A munkaterületek listája sérült volt, ezért újat kezdtem, amelyben csak az alap munkaterület szerepel. A többi munkaterület adata megvan a munkateruletek mappában, nem nyúltam hozzá. A sérült lista félretett példánya": "The list of workspaces was damaged, so a new one was started that contains only the default workspace. The data of the other workspaces is still in the munkateruletek folder and was not touched. The damaged list was kept as",
-  "A nyelvet, a mértékegységeket és a témát az alap munkaterülettől veszi át": "The language, the units and the theme are taken from the default workspace",
+  "A nyelvet, a mértékegységeket, a témát és a betűméretet az alap munkaterülettől veszi át": "The language, the units, the theme and the font size are taken from the default workspace",
   "A választott munkaterületet nem tudtam megjegyezni: a program legközelebb az alapot nyitja meg": "The selected workspace could not be remembered: next time the program will open the default one",
   "Adj nevet a munkaterületnek": "Give the workspace a name",
   "Alap": "Default",
@@ -2345,5 +2345,6 @@
   "Értem": "Got it",
   "Érvénytelen kérés": "Invalid request",
   "Új munkaterület": "New workspace",
-  "Új munkaterület…": "New workspace…"
+  "Új munkaterület…": "New workspace…",
+  "Az adatok most nem olvashatók be. Várj egy kicsit, majd próbáld újra": "The data cannot be read right now. Wait a little, then try again"
 }

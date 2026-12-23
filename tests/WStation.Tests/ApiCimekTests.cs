@@ -185,12 +185,13 @@ namespace WStation.Tests
             const string alapKulcs = "ALAP-KULCS-0000000000";
             Directory.CreateDirectory(Path.GetDirectoryName(Layout.For(r.Home).DlIni)!);
             File.WriteAllText(Layout.For(r.Home).DlIni, "ApiKey=" + alapKulcs + "\r\nStationId=IALAP1\r\n", new UTF8Encoding(true));
-            Assert.Equal(200, Post(r, "/api/ws/alap/ui", new { lang = "de", theme = "dark", units = new { temp = "F", rain = "in" }, tab = "eso", formulas = new[] { new { name = "titkos" } } }).Status);
+            Assert.Equal(200, Post(r, "/api/ws/alap/ui", new { lang = "de", theme = "dark", minFont = 16, units = new { temp = "F", rain = "in" }, tab = "eso", formulas = new[] { new { name = "titkos" } } }).Status);
             string id = Letrehoz(r, "Nyaraló");
 
             using var ui = JsonDocument.Parse(Get(r, "/api/ws/" + id + "/ui").Text);
-            Assert.Equal(new[] { "lang", "theme", "units" }, ui.RootElement.EnumerateObject().Select(p => p.Name).OrderBy(x => x, StringComparer.Ordinal));
+            Assert.Equal(new[] { "lang", "minFont", "theme", "units" }, ui.RootElement.EnumerateObject().Select(p => p.Name).OrderBy(x => x, StringComparer.Ordinal));
             Assert.Equal("de", ui.RootElement.GetProperty("lang").GetString());
+            Assert.Equal(16, ui.RootElement.GetProperty("minFont").GetInt32());
             Assert.Equal("F", ui.RootElement.GetProperty("units").GetProperty("temp").GetString());
 
             string ini = File.ReadAllText(Layout.For(r.Find(id).Folder).DlIni);
@@ -295,6 +296,63 @@ namespace WStation.Tests
             }
             string nev = JsonDocument.Parse(Get(r, "/api/sys/workspaces").Text).RootElement.GetProperty("corruptCopy").GetString()!;
             Assert.Equal(Path.GetFileName(r.CorruptCopy), nev);
+        }
+
+        // ------------------------------------------------------------------ a látott munkaterület nem ürül ki
+
+        [Theory]
+        [InlineData(31)]
+        [InlineData(9 * 60)]
+        public void Tetlenul_a_latott_munkaterulet_betoltve_marad_a_nem_latott_kiurul(int perc)
+        {
+            var r = Uj();
+            string a = Letrehoz(r, "A"), b = Letrehoz(r, "B");
+            var t = new DateTime(2026, 9, 1, 12, 0, 0, DateTimeKind.Utc);
+            using (Clock.Freeze(t))
+            {
+                Get(r, "/api/ws/" + b + "/status");
+                Get(r, "/api/ws/" + a + "/status");   // a felület ezt mutatja
+            }
+            t = t.AddMinutes(perc);
+            using (Clock.Freeze(t))
+            {
+                Assert.Equal(new[] { b }, r.EvictIdle());   // ébredés után az időzítő fut le előbb, még kérés előtt
+                Assert.True(r.IsLoaded(a));
+                Assert.False(r.IsKeepLoaded(a));            // nem az ütemezett feladatok jelölése
+                // váltás b-re: a régi nem azonnal, hanem a váltás után 30 perccel ürül ki
+                Assert.Equal(200, Post(r, "/api/sys/workspaces/select", new { id = b }).Status);
+                Get(r, "/api/ws/" + b + "/status");
+                Assert.True(r.IsLoaded(a));
+            }
+            t = t.AddMinutes(31);
+            using (Clock.Freeze(t))
+            {
+                Assert.Equal(new[] { a }, r.EvictIdle());
+                Assert.True(r.IsLoaded(b));
+                // törlés: a látott jelölés nem akadályozza (a felület előbb az alapra vált, de a nyilvántartás ettől nem függ)
+                Assert.Equal(200, Post(r, "/api/sys/workspaces/delete", new { id = b }).Status);
+                Assert.False(r.IsLoaded(b));
+                Assert.Equal(200, Get(r, "/api/ws/alap/status").Status);
+                Assert.Equal(200, Post(r, "/api/sys/workspaces/delete", new { id = a }).Status);
+                Assert.Single(r.List());
+            }
+        }
+
+        [Fact]
+        public void Rendszerkeres_nem_valtoztatja_meg_a_latott_munkateruletet()
+        {
+            var r = Uj();
+            string a = Letrehoz(r, "A");
+            var t = new DateTime(2026, 9, 1, 12, 0, 0, DateTimeKind.Utc);
+            using (Clock.Freeze(t)) Get(r, "/api/ws/" + a + "/status");
+            using (Clock.Freeze(t.AddHours(5)))
+            {
+                Get(r, "/api/sys/workspaces");
+                Get(r, "/api/sys/info");
+                Assert.Equal(404, Get(r, "/api/ws/nincs/status").Status);
+                Assert.Empty(r.EvictIdle());
+                Assert.True(r.IsLoaded(a));
+            }
         }
 
         // ------------------------------------------------------------------ két munkaterület írása nem keveredik

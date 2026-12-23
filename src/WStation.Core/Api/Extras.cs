@@ -126,6 +126,8 @@ namespace WStation.Core
             var res = new Dictionary<string, object>();
             object v;
             foreach (var k in new[] { "lang", "theme" }) if (d.TryGetValue(k, out v) && v is string) res[k] = v;
+            // a legkisebb betűméret olvashatósági beállítás (szám; 0 = alap)
+            if (d.TryGetValue("minFont", out v) && (v is int || v is long || v is decimal || v is double)) res["minFont"] = v;
             var units = d.TryGetValue("units", out v) && v is Dictionary<string, object> ? new Dictionary<string, object>((Dictionary<string, object>)v) : new Dictionary<string, object>();
             if (!units.ContainsKey("wind"))
             {

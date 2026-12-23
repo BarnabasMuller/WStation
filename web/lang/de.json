@@ -2298,7 +2298,7 @@
   "A munkaterület neve legfeljebb 60 karakter lehet": "Der Name des Arbeitsbereichs darf höchstens 60 Zeichen lang sein",
   "A munkaterület törölve. A mappája átnevezve megmaradt": "Arbeitsbereich gelöscht. Sein Ordner wurde umbenannt und bleibt erhalten",
   "A munkaterületek listája sérült volt, ezért újat kezdtem, amelyben csak az alap munkaterület szerepel. A többi munkaterület adata megvan a munkateruletek mappában, nem nyúltam hozzá. A sérült lista félretett példánya": "Die Liste der Arbeitsbereiche war beschädigt, deshalb wurde eine neue angelegt, die nur den Standard-Arbeitsbereich enthält. Die Daten der anderen Arbeitsbereiche sind unverändert im Ordner munkateruletek. Die beschädigte Liste wurde aufbewahrt als",
-  "A nyelvet, a mértékegységeket és a témát az alap munkaterülettől veszi át": "Sprache, Einheiten und Design werden vom Standard-Arbeitsbereich übernommen",
+  "A nyelvet, a mértékegységeket, a témát és a betűméretet az alap munkaterülettől veszi át": "Sprache, Einheiten, Design und Schriftgröße werden vom Standard-Arbeitsbereich übernommen",
   "A választott munkaterületet nem tudtam megjegyezni: a program legközelebb az alapot nyitja meg": "Der gewählte Arbeitsbereich konnte nicht gemerkt werden: Beim nächsten Mal öffnet das Programm den Standard-Arbeitsbereich",
   "Adj nevet a munkaterületnek": "Gib dem Arbeitsbereich einen Namen",
   "Alap": "Standard",
@@ -2345,5 +2345,6 @@
   "Értem": "Verstanden",
   "Érvénytelen kérés": "Ungültige Anfrage",
   "Új munkaterület": "Neuer Arbeitsbereich",
-  "Új munkaterület…": "Neuer Arbeitsbereich…"
+  "Új munkaterület…": "Neuer Arbeitsbereich…",
+  "Az adatok most nem olvashatók be. Várj egy kicsit, majd próbáld újra": "Die Daten können gerade nicht gelesen werden. Warte etwas und versuche es dann erneut"
 }

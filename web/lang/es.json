@@ -2298,7 +2298,7 @@
   "A munkaterület neve legfeljebb 60 karakter lehet": "El nombre del espacio de trabajo puede tener como máximo 60 caracteres",
   "A munkaterület törölve. A mappája átnevezve megmaradt": "Espacio de trabajo borrado. Su carpeta se ha renombrado y se conserva",
   "A munkaterületek listája sérült volt, ezért újat kezdtem, amelyben csak az alap munkaterület szerepel. A többi munkaterület adata megvan a munkateruletek mappában, nem nyúltam hozzá. A sérült lista félretett példánya": "La lista de espacios de trabajo estaba dañada, por lo que se ha empezado una nueva que solo contiene el espacio predeterminado. Los datos de los demás espacios siguen en la carpeta munkateruletek y no se han tocado. La lista dañada se ha conservado como",
-  "A nyelvet, a mértékegységeket és a témát az alap munkaterülettől veszi át": "El idioma, las unidades y el tema se toman del espacio de trabajo predeterminado",
+  "A nyelvet, a mértékegységeket, a témát és a betűméretet az alap munkaterülettől veszi át": "El idioma, las unidades, el tema y el tamaño de letra se toman del espacio de trabajo predeterminado",
   "A választott munkaterületet nem tudtam megjegyezni: a program legközelebb az alapot nyitja meg": "No se ha podido recordar el espacio elegido: la próxima vez el programa abrirá el predeterminado",
   "Adj nevet a munkaterületnek": "Pon un nombre al espacio de trabajo",
   "Alap": "Predeterminado",
@@ -2345,5 +2345,6 @@
   "Értem": "Entendido",
   "Érvénytelen kérés": "Solicitud no válida",
   "Új munkaterület": "Nuevo espacio de trabajo",
-  "Új munkaterület…": "Nuevo espacio de trabajo…"
+  "Új munkaterület…": "Nuevo espacio de trabajo…",
+  "Az adatok most nem olvashatók be. Várj egy kicsit, majd próbáld újra": "Ahora no se pueden leer los datos. Espera un poco e inténtalo de nuevo"
 }

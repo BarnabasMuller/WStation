@@ -236,13 +236,38 @@ async function api(path, o) {
   const ep = wsEpoch, bound = !(o && o.process), url = apiUrl(path), quiet = path === '/api/status';   // az állapot-lekérdezés folyamatos: nem várunk rá
   if (bound && !quiet) wsReads++;
   try {
-    const r = await fetch(url, { cache: 'no-store' });
-    const j = await r.json();
-    if (bound && ep !== wsEpoch) return NEVER();
+    let r, j;
+    for (let tries = 0; ; tries++) {
+      r = await fetch(url, { cache: 'no-store' });
+      j = await r.json();
+      if (bound && ep !== wsEpoch) return NEVER();
+      // betöltött nézetben az 503 (nincs betöltött adat) törzse állapot, nem adat: megvárjuk a betöltést, és újra kérdezünk.
+      // Betöltött nézet nélkül (indulás, „nincs adat”) marad a régi működés: ott a start() figyeli az állapotot
+      if (r.status !== 503 || !META || !bound || quiet) break;
+      const loading = j.status === 'loading' || j.status === 'downloading';
+      if (!loading || tries >= 3 || !(await waitLoaded())) throw new Error('Az adatok most nem olvashatók be. Várj egy kicsit, majd próbáld újra.');
+    }
     if (!r.ok && r.status !== 503) { const e = new Error(j.error || ('HTTP ' + r.status)); e.status = r.status; throw e; }
     return j;
   } catch (e) { if (bound && ep !== wsEpoch) return NEVER(); throw e; }
   finally { if (bound && !quiet && ep === wsEpoch) wsReads--; }
+}
+// közös várakozás a szerver betöltésére (több egyszerre váró kérésnek is egy lekérdezés); true, ha az adat kész
+let wsLoadWait = null;
+function waitLoaded() {
+  if (!wsLoadWait) wsLoadWait = (async () => {
+    const own = $('busy').classList.contains('hidden'), end = Date.now() + 35 * 60000;   // a letöltés legfeljebb 30 perc
+    try {
+      while (Date.now() < end) {
+        const s = await api('/api/status');
+        if (s.status !== 'loading' && s.status !== 'downloading') return s.status === 'ready';
+        if (own) setBusy('Betöltés…');
+        await sleep(400);
+      }
+      return false;
+    } finally { wsLoadWait = null; if (own) setBusy(null); }
+  })();
+  return wsLoadWait;
 }
 // módosító kérés (a szerver csak a saját fejléccel fogadja el); a törzs a hívás pillanatában rögzül
 async function post(path, body, o) {
@@ -287,7 +312,7 @@ onWsReset(() => {
   UI = {}; clearTimeout(uiTimer); uiTimer = 0;
   META = TODAY = BASE = DETAIL = chart = null;
   hideSuspect = false; currentRange = '7d'; span = 7 * D; detailToken++; baseToken++;
-  STATUS = null; SCHED = null; CLOUD_SER = {};
+  STATUS = null; SCHED = null; CLOUD_SER = {}; wsLoadWait = null;
   if (TZ !== 'Europe/Budapest') { TZ = 'Europe/Budapest'; buildFormatters(); }
   clearTimeout(toastTimer); $('toast').classList.remove('show');
 });

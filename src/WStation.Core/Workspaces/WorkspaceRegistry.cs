@@ -85,6 +85,7 @@ namespace WStation.Core
         List<Entry> entries = new List<Entry>();
         readonly Dictionary<string, Slot> slots = new Dictionary<string, Slot>(StringComparer.Ordinal);
         readonly HashSet<string> keep = new HashSet<string>(StringComparer.Ordinal);
+        string viewed;   // a felületen épp látott munkaterület (SetViewed); nem jelölés: a törlést nem akadályozza
 
         /// <param name="home">Az otthonmappa (az alap munkaterület). Írhatónak kell lennie a <see cref="Guard"/> szerint.</param>
         /// <param name="allowAttach">Csatolt (otthonmappán kívüli) munkaterület engedélyezett-e (asztali mód igen, szerver nem).</param>
@@ -262,6 +263,7 @@ namespace WStation.Core
                     throw;
                 }
                 slots.Remove(e.Id);
+                if (viewed == e.Id) viewed = null;
                 return moved;
             }
         }
@@ -360,6 +362,22 @@ namespace WStation.Core
             }
         }
 
+        /// <summary>
+        /// A felület ezt a munkaterületet mutatja: amíg másikra nem vált, tétlenül (alvó gép ébredése után) sem ürül ki. Külön áll a
+        /// <see cref="SetKeepLoaded"/> jelöléstől, és a <see cref="Remove"/>-ot nem akadályozza. Váltáskor a régi tétlensége innen számít.
+        /// </summary>
+        public void SetViewed(string id)
+        {
+            lock (gate)
+            {
+                var e = Get(id);
+                if (viewed == e.Id) return;
+                Slot old;
+                if (viewed != null && slots.TryGetValue(viewed, out old)) old.LastUsedUtc = Clock.UtcNow;
+                viewed = e.Id;
+            }
+        }
+
         public bool IsKeepLoaded(string id) { lock (gate) return id != null && (keep.Contains(id) || id == BaseId); }
 
         /// <summary>Kiüríti azokat a munkaterületeket, amelyeket 30 perce (a <see cref="Clock"/> szerint) senki nem használt. Visszaadja a kiürítettek azonosítóit.</summary>
@@ -383,11 +401,11 @@ namespace WStation.Core
             return gone;
         }
 
-        /// <summary>Kiüríthető-e most: nem alap, nincs „maradjon betöltve” jelölés, nincs belépett kérés, és nem fut betöltés / letöltés.</summary>
+        /// <summary>Kiüríthető-e most: nem alap, nem ezt látja a felület, nincs „maradjon betöltve” jelölés (ez a kettő csak ürítésnél számít, törlésnél nem), nincs belépett kérés, és nem fut betöltés / letöltés.</summary>
         bool CanEvict(string id, Slot s, bool checkKeep)
         {
             if (id == BaseId) return false;
-            if (checkKeep && keep.Contains(id)) return false;
+            if (checkKeep && (keep.Contains(id) || id == viewed)) return false;
             if (s.Leases > 0) return false;
             string st = s.Ws.Status;
             if (st == "loading" || st == "downloading") return false;

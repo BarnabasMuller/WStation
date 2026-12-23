@@ -108,6 +108,7 @@ async function switchTo(id) {
   setBackgroundInert(true);
   let left = false;
   const back = msg => { toast('⚠ ' + msg, 12000); return false; };
+  const unselect = () => { if (fromBase) UI.workspace = from; wsSelect(from).catch(() => { }); };   // a szerver is tudja: a régi maradt látható
   try {
     if (!(await wsSettle())) return back('Nem váltottam munkaterületet, mert egy mentés vagy művelet még nem fejeződött be. Várd meg a végét, majd próbáld újra.');
     // a választás az alap munkaterület beállításai közé kerül; ha épp az alapban vagyunk, a memóriában lévő példány is ezt vigye tovább
@@ -119,11 +120,10 @@ async function switchTo(id) {
       ui = await r.json();
       if (!r.ok) throw new Error(ui.error || ('HTTP ' + r.status));
     } catch (e) {
-      if (fromBase) UI.workspace = from;
-      wsSelect(from).catch(() => { });
+      unselect();
       return back(tf('A munkaterület nem nyitható meg: {error}', { error: tr(e.message) }));
     }
-    if (!(await wsSettle())) return back('Nem váltottam munkaterületet, mert egy mentés vagy művelet még nem fejeződött be. Várd meg a végét, majd próbáld újra.');
+    if (!(await wsSettle())) { unselect(); return back('Nem váltottam munkaterületet, mert egy mentés vagy művelet még nem fejeződött be. Várd meg a végét, majd próbáld újra.'); }
     wsLeave(id); left = true;
     setUi(ui);
     applyTheme(); applyFont(); await applyLang();
@@ -193,7 +193,7 @@ function newWorkspace() {
     wsField('wsnName', 'A munkaterület neve', '<input class="inp" id="wsnName" maxlength="60" style="width:min(100%,320px)" placeholder="pl. Nyaraló">', 'Ezen a néven választhatod ki a fejlécben. Később átírhatod.') +
     wsField('wsnKey', 'Az API-kulcs', '<input class="inp" type="password" id="wsnKey" maxlength="64" autocomplete="new-password" spellcheck="false" style="width:min(100%,320px)">', 'A Weather Underground oldalán, a saját fiókodban találod (Member Settings › API Keys). Általában 32 betű és szám.') +
     wsField('wsnStation', 'Az állomás azonosítója', '<input class="inp" id="wsnStation" maxlength="32" spellcheck="false" style="width:200px;text-transform:uppercase" placeholder="pl. IBUDAP123">', 'Az állomásod Weather Underground-oldalának címében is benne van.') +
-    '<p class="hint">A nyelvet, a mértékegységeket és a témát az alap munkaterülettől veszi át.</p>' +
+    '<p class="hint">A nyelvet, a mértékegységeket, a témát és a betűméretet az alap munkaterülettől veszi át.</p>' +
     '<div class="row2"><button class="btn primary" id="wsnOk" type="submit">Létrehozás</button><button class="btn" id="wsnCancel" type="button">Mégse</button></div><div class="msg" id="wsnMsg" role="status"></div></form>');
   $('wsnName').focus();
   $('wsnCancel').addEventListener('click', requestCloseModal);
