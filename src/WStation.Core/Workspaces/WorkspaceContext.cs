@@ -15,12 +15,13 @@ namespace WStation.Core
     {
         public WorkspaceContext(Layout l) : this(l, null, null) { }
 
-        /// <summary>2.2: a nyilvántartás ezt használja – <paramref name="guard"/> a munkaterületenkénti őr (alapból: a <c>l.Base</c> mappa), <paramref name="id"/> az azonosító.</summary>
-        public WorkspaceContext(Layout l, WorkspaceGuard guard, string id)
+        /// <summary>2.2: a nyilvántartás ezt használja – <paramref name="guard"/> a munkaterületenkénti őr (alapból: a <c>l.Base</c> mappa), <paramref name="id"/> az azonosító, <paramref name="home"/> az otthonmappa (2.3; alapból maga a munkaterület).</summary>
+        public WorkspaceContext(Layout l, WorkspaceGuard guard, string id, Layout home = null)
         {
             L = l ?? throw new ArgumentNullException(nameof(l));
             Guard = guard ?? new WorkspaceGuard(l.Base);
             Id = id;
+            Home = home ?? l;
             WorkspaceGuard.Install();   // a Guard horog a munkaterületi őrhöz (egyszer, ártalmatlanul ismételhető)
         }
 
@@ -29,6 +30,12 @@ namespace WStation.Core
 
         /// <summary>2.2: a munkaterület írásőre – a <see cref="Common.Guard"/> minden írásnál ezt is megkérdezi, ha a kód ebben a környezetben fut (PLAN-3.0 6.3).</summary>
         public readonly WorkspaceGuard Guard;
+
+        /// <summary>2.3: az otthonmappa (az alap munkaterület és a programok mappája) – a Letöltőt innen indítjuk, bármelyik munkaterülethez.</summary>
+        public readonly Layout Home;
+
+        /// <summary>Az alap munkaterület-e (a mappája maga az otthonmappa).</summary>
+        public bool IsHome { get { return ReferenceEquals(Home, L); } }
 
         // ---- AppState (Api.cs)
         /// <summary>A munkaterület mappái. Csak olvasható (2.2): az őr (<see cref="Guard"/>) a mappához kötött; az önteszt külön munkaterületbe lép.</summary>

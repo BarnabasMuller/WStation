@@ -6,7 +6,7 @@
    A fordítás a szöveg-csomópontokon, a title / placeholder attribútumokon, a grafikonok feliratain és a buboréksúgókon fut;
    a számok és a mértékegységek a helyükön maradnak. */
 
-const I18N_LANGS = { hu: { code: 'hu', name: 'Magyar', locale: 'hu-HU' } };   // a /api/langs tölti fel
+const I18N_LANGS = { hu: { code: 'hu', name: 'Magyar', locale: 'hu-HU' } };   // a /api/sys/langs tölti fel
 const I18N_DICTS = {};                                                     // betöltött szótárak: kód → {_meta, ...}
 let I18N = null;
 const I18N_ORIG = new WeakMap(), I18N_DONE = new WeakMap();
@@ -16,7 +16,7 @@ const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // az elérhető nyelvek listája (a program a web/lang mappában lévő fájlokból adja)
 async function i18nLoadList() {
-  try { (await api('/api/langs')).forEach(l => { I18N_LANGS[l.code] = l; }); } catch (e) { }
+  try { (await api('/api/sys/langs', { process: true })).forEach(l => { I18N_LANGS[l.code] = l; }); } catch (e) { }
   const sel = typeof $ === 'function' && $('langSel');
   if (sel) {
     const cur = lang();

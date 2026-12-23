@@ -37,7 +37,7 @@ function gotoDay(dateStr) {
     chart.dispatchAction({ type: 'dataZoom', startValue: Math.max(META.first, start - D), endValue: Math.min(META.last + H, end + D) });
   };
   go();
-  setTimeout(go, 60); // ha a grafikon most épült, a saját alapnézete után állítsuk be
+  wsTimer(go, 60); // ha a grafikon most épült, a saját alapnézete után állítsuk be
 }
 
 // ------------------------------------------------------------------ mennyiségek és színskálák
@@ -124,6 +124,7 @@ function pieceLabel(p, q) {
 
 // ------------------------------------------------------------------ rajzolás
 let calChart = null, calMonth = null;
+onWsReset(() => { DAYS = {}; calChart = null; calMonth = null; });
 const MONTHS_HU = ['jan.', 'febr.', 'márc.', 'ápr.', 'máj.', 'jún.', 'júl.', 'aug.', 'szept.', 'okt.', 'nov.', 'dec.'];
 const MONTHS_FULL = ['január', 'február', 'március', 'április', 'május', 'június', 'július', 'augusztus', 'szeptember', 'október', 'november', 'december'];
 const DAY_NAMES = ['V', 'H', 'K', 'Sze', 'Cs', 'P', 'Szo'];   // az ECharts vasárnappal kezd
@@ -354,5 +355,5 @@ function calTooltip(d, i, m) {
   return h;
 }
 
-window.addEventListener('resize', () => { if (calChart && currentTab === 'naptar') { clearTimeout(window._calRs); window._calRs = setTimeout(renderCalendar, 150); } });
+window.addEventListener('resize', () => { if (calChart && currentTab === 'naptar') { clearTimeout(window._calRs); window._calRs = wsTimer(renderCalendar, 150); } });
 initCalendarControls();

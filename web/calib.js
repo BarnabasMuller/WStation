@@ -2,6 +2,7 @@
 /* Csapadékmérő-kalibráció (Beállítások kártya): kézi mérések tól–ig időszakokra → szorzó; hibajelzés, ha a kézi vagy az állomás mérése 0 */
 
 let CAL = null;
+onWsReset(() => { CAL = null; });
 async function renderCalib() {
   const box = $('calCard');
   if (!box) return;
@@ -37,12 +38,12 @@ function drawCalib() {
     '<p class="hint">Most érvényes: <b>' + (c.active ? (c.mode === 'period' && !(c.factor > 0) ? 'időszakos szorzók' : '× ' + num(c.global, 3)) : 'nincs kalibrálás (nyers érték)') + '</b>. Üres kézi szorzó = a számolt érték.</p>' +
     '<div class="row2"><button class="btn primary" id="calSave">Mentés</button><span class="pmsg" id="calMsg"></span></div>';
   $('calMode').value = c.mode;
-  box.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', () => { calCollect(); CAL.rows.splice(+b.dataset.del, 1); drawCalib(); }));
+  box.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', () => { calCollect(); CAL.rows.splice(+b.dataset.del, 1); drawCalib(); markUnsaved(box); }));
   $('calAdd').addEventListener('click', () => {
     calCollect();
     const lastTo = CAL.rows.length ? CAL.rows[CAL.rows.length - 1].to : '';
     CAL.rows.push({ from: lastTo || DS.add(DS.today(), -7) + 'T07:00', to: DS.today() + 'T07:00', manual: '', note: '' });
-    drawCalib();
+    drawCalib(); markUnsaved(box);
   });
   $('calFReset').addEventListener('click', () => { $('calFactor').value = ''; });
   $('calSave').addEventListener('click', saveCalib);

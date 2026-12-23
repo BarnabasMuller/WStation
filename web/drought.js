@@ -2,6 +2,7 @@
 /* Szárazság és locsolás fül: talajvíz-mérleg profilonként, ? ablakok képletekkel és állítható arányszámokkal, presetek, locsolási javaslat */
 
 let DR = null, DR_PREV = null, drChart = null, drRange = '90';
+onWsReset(() => { DR = DR_PREV = DR_SNAP = null; drChart = fwiChart = null; drRange = '90'; window._repairShown = false; });
 async function getDrought(force) {
   if (DR && !force) return DR;
   DR = await api('/api/drought');

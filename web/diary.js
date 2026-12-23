@@ -3,6 +3,7 @@
 
 const DIARY_TAGS = { metszés: '✂️', trágyázás: '🧪', permetezés: '💨', virágzás: '🌸', termés: '🍑', öntözés: '💧', ültetés: '🌱', egyéb: '📝' };
 let DIARY = null;
+onWsReset(() => { DIARY = null; });
 async function getDiary() { if (!DIARY) { const r = await api('/api/store/naplo'); DIARY = Array.isArray(r) ? r : []; } return DIARY; }
 async function saveDiary() {
   await post('/api/store/naplo', DIARY);

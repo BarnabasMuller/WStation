@@ -2,6 +2,7 @@
 /* Futás fül: komfortindex és tanuló futóruházat-tanácsadó */
 
 let RUNS = null;
+onWsReset(() => { RUNS = null; });
 async function getRuns() { if (!RUNS) { const r = await api('/api/store/futas'); RUNS = Array.isArray(r) ? r : []; } return RUNS; }
 async function saveRuns() { await post('/api/store/futas', RUNS); }
 
@@ -61,14 +62,15 @@ async function weatherAt(ms) {
 
 function localInput(ms) { const d = new Date(ms - new Date(ms).getTimezoneOffset() * 60000); return d.toISOString().slice(0, 16); }
 
+// valódi legördülő: a ▾ gombra mindig az összes eddigi név (betöltéskor épül be, így a felület kiinduló állapotának része)
+const allNames = () => [...new Set((RUNS || []).map(r => r.who).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'hu'));
+makeCombo($('advWho'), allNames);
+makeCombo($('logWho'), allNames);
 async function renderRun() {
   if (currentTab !== 'futas' || !META) return;
   const runs = await getRuns();
   const names = [...new Set(runs.map(r => r.who).filter(Boolean))];
-  // valódi legördülő: a ▾ gombra mindig az összes eddigi név
-  const allNames = () => [...new Set((RUNS || []).map(r => r.who).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'hu'));
-  makeCombo($('advWho'), allNames);
-  makeCombo($('logWho'), allNames);
+
   if (!$('advWhen').value) $('advWhen').value = localInput(Date.now());
   if (!$('logWhen').value) $('logWhen').value = localInput(Date.now());
   if (!$('advWho').value && names.length) $('advWho').value = UI.runWho || names[0];

@@ -172,6 +172,7 @@ function lookbackMs(node) {
 
 // ------------------------------------------------------------------ felület
 let fChart = null, fEdit = -1;
+onWsReset(() => { fChart = null; fEdit = -1; Object.keys(VARS_CACHE).forEach(k => delete VARS_CACHE[k]); });
 function formulas() { UI.formulas = Array.isArray(UI.formulas) ? UI.formulas : []; return UI.formulas; }
 // a mentett szín csak #rrggbb lehet (a felulet.json-ból jön, egy stílus-attribútumba kerül)
 function fColor(f) { return /^#[0-9a-f]{3,8}$/i.test(f && f.color || '') ? f.color : '#e11d48'; }

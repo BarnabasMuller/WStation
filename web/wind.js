@@ -2,6 +2,7 @@
 /* Szél fül: óra × hónap hőtérkép, szélrózsa csomókategóriákkal, szeles délutánok */
 
 let windHm = null, windRose = null;
+onWsReset(() => { windHm = windRose = null; });
 
 function windPeriods(d) {
   const last = d.date[d.date.length - 1];

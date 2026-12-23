@@ -77,6 +77,69 @@ namespace WStation.Core
             catch { }
             return def;
         }
+
+        // ---- 2.3: munkaterületek
+
+        /// <summary>A munkaterület felületi beállításai; <c>null</c>, ha a fájl sérült, üres szótár, ha még nincs.</summary>
+        static Dictionary<string, object> Load()
+        {
+            if (!File.Exists(FilePath)) return new Dictionary<string, object>();
+            try { return Json.DeserializeObject(File.ReadAllText(FilePath, Encoding.UTF8)) as Dictionary<string, object>; }
+            catch (Exception ex) { AppState.Log("A felulet.json nem olvasható: " + ex.Message); return null; }
+        }
+
+        static void Save(Dictionary<string, object> d)
+        {
+            int st;
+            Handle("POST", Json.Serialize(d), out st);
+        }
+
+        /// <summary>A legutóbb választott munkaterület azonosítója (az ALAP munkaterület környezetében hívandó), vagy <c>null</c>.</summary>
+        public static string SavedWorkspace()
+        {
+            lock (Lock)
+            {
+                var d = Load(); object v;
+                return d != null && d.TryGetValue("workspace", out v) ? v as string : null;
+            }
+        }
+
+        /// <summary>A választás mentése az alap munkaterület felületi beállításai közé (a többi beállítás érintetlen). Sérült fájlt nem ír felül: <c>false</c>.</summary>
+        public static bool SaveWorkspace(string id)
+        {
+            lock (Lock)
+            {
+                var d = Load(); object v;
+                if (d == null) return false;
+                if (d.TryGetValue("workspace", out v) && v as string == id) return true;
+                d["workspace"] = id;
+                Save(d);
+                return true;
+            }
+        }
+
+        /// <summary>Az új munkaterület kezdő felületi beállításai: a mostani (alap) nyelve, mértékegységei és témája – más nem.</summary>
+        public static Dictionary<string, object> SeedForNew()
+        {
+            Dictionary<string, object> d;
+            lock (Lock) d = Load() ?? new Dictionary<string, object>();
+            var res = new Dictionary<string, object>();
+            object v;
+            foreach (var k in new[] { "lang", "theme" }) if (d.TryGetValue(k, out v) && v is string) res[k] = v;
+            var units = d.TryGetValue("units", out v) && v is Dictionary<string, object> ? new Dictionary<string, object>((Dictionary<string, object>)v) : new Dictionary<string, object>();
+            if (!units.ContainsKey("wind"))
+            {
+                // a 2.x régi helyei: felulet.json windUnit, ill. megjelenito.ini SzelMertekegyseg
+                if (d.TryGetValue("windUnit", out v) && v is string) units["wind"] = v;
+                else if (AppState.S.WindUnit == "csomo") units["wind"] = "kn";
+                else if (AppState.S.WindUnit == "beaufort") units["wind"] = "bft";
+            }
+            if (units.Count > 0) res["units"] = units;
+            return res;
+        }
+
+        /// <summary>A kezdő beállítások kiírása az új (belépett) munkaterületbe.</summary>
+        public static void WriteSeed(Dictionary<string, object> seed) { if (seed.Count > 0) lock (Lock) Save(seed); }
     }
 
     // Egyszerű Excel-export: napi összesítő CSV a felület nyelvén és számformátumával (9.9)
@@ -256,11 +319,11 @@ namespace WStation.Core
                     if (items.Any(x => x.en.Length > MaxEntry) || items.Sum(x => x.en.Length) > MaxTotal)
                         return "{\"error\":\"A mentésben túl nagy fájl van – ez nem egy WStation-mentés.\"}";
                     // előbb a mostani állapotról is mentés készül, hogy a visszaállítás visszavonható legyen
-                    string exe = AppState.L.FindDownloader();
+                    string exe = DownloaderProgram.Find();
                     if (exe != null)
-                        using (var p = Process.Start(new ProcessStartInfo(exe, "--mentes --most") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = AppState.L.Base }))
+                        using (var p = Process.Start(DownloaderProgram.StartInfo(exe, "--mentes", "--most")))
                             if (p != null && !p.WaitForExit(600000)) { try { p.Kill(); } catch { } }   // nagy adatnál percekig tarthat
-                    paused = Host.Scheduler != null && Host.Scheduler.Pause(true);   // 1.5: a Feladatütemező a gazdától
+                    paused = Ctx.Current.IsHome && Host.Scheduler != null && Host.Scheduler.Pause(true);   // 1.5: a Feladatütemező a gazdától; 2.3: az ütemezés csak az alap munkaterületé
                     // 1. kibontás ideiglenes fájlokba (a mostani fájlokhoz még nem nyúlunk)
                     long total = 0;
                     foreach (var x in items)
@@ -321,13 +384,13 @@ namespace WStation.Core
 
         const long MaxEntry = 500L * 1024 * 1024, MaxTotal = 2048L * 1024 * 1024;
 
-        // fut-e most a Letöltő ebből a mappából (pl. az ütemezett feladat)
+        // fut-e most a Letöltő a programmappából (pl. az ütemezett feladat); nem alap munkaterületnél is az otthonmappa Letöltője (2.3)
         static bool DownloaderRunning()
         {
             foreach (var n in Layout.DownloaderNames)
                 foreach (var p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(n)))
                 {
-                    try { if (string.Equals(Path.GetDirectoryName(p.MainModule.FileName), AppState.L.Base, StringComparison.OrdinalIgnoreCase)) return true; }
+                    try { if (string.Equals(Path.GetDirectoryName(p.MainModule.FileName), Ctx.Current.Home.Base, StringComparison.OrdinalIgnoreCase)) return true; }
                     catch { }
                 }
             return false;

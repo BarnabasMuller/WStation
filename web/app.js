@@ -6,8 +6,25 @@ let TZ = 'Europe/Budapest';   // a META-ból felülíródik (Beállítások › 
 function placeName() { return (typeof META !== 'undefined' && META && (META.place || META.station)) || ''; }
 const $ = id => document.getElementById(id);
 const cssVar = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-const sleep = ms => new Promise(r => setTimeout(r, ms));
 const H = 3600e3, D = 24 * H;
+
+// ------------------------------------------------------------------ munkaterületek (3.0 – 2.3)
+// Minden munkaterületi kérés a KÜLDÉSEKOR érvényes munkaterülethez kötődik (/api/ws/<azonosító>/…). Váltáskor nő a wsEpoch: ami a régi
+// munkaterületre várt (válasz, időzítő, sleep), az soha nem folytatódik – így régi adat nem rajzolódhat ki, és nem mentődhet az újba.
+// A modulok a munkaterülethez kötött változóikat a deklarációjuk mellett, onWsReset(…)-tel ürítik. A váltás maga: workspaces.js.
+let WS = 'alap', wsEpoch = 0;
+let wsWrites = 0, wsReads = 0;   // a mostani munkaterület folyamatban lévő kérései (a váltás megvárja őket)
+let wsAbort = new AbortController();
+const NEVER = () => new Promise(() => { });
+const WS_RESETS = [];
+function onWsReset(fn) { WS_RESETS.push(fn); }
+// időzítő, amely munkaterület-váltás után nem fut le
+function wsTimer(fn, ms) { const ep = wsEpoch; return setTimeout(() => { if (ep === wsEpoch) fn(); }, ms); }
+// állandó elemre rajzoláskor feltett eseményfigyelőhöz: { signal: wsSignal() } – váltáskor lekerül
+function wsSignal() { return wsAbort.signal; }
+const sleep = async ms => { const ep = wsEpoch; await new Promise(r => setTimeout(r, ms)); if (ep !== wsEpoch) return NEVER(); };
+// a kérés címe: '/api/sys/…' változatlan, minden más '/api/…' a munkaterületé
+function apiUrl(path, ws) { return path.startsWith('/api/sys/') ? path : '/api/ws/' + (ws || WS) + path.slice(4); }
 
 // ------------------------------------------------------------------ nyelv és formázók (a nyelv a Beállításokban állítható)
 // a nyelvek a web/lang/<kód>.json fájlokból jönnek (i18n.js); itt csak a kód és a hozzá tartozó számformátum
@@ -214,19 +231,35 @@ function dirText(deg) { if (deg == null || isNaN(deg)) return '–'; return DIRS
 const MONTH_ADJ = ['januári', 'februári', 'márciusi', 'áprilisi', 'májusi', 'júniusi', 'júliusi', 'augusztusi', 'szeptemberi', 'októberi', 'novemberi', 'decemberi'];
 
 // ------------------------------------------------------------------ API
-async function api(path) {
-  const r = await fetch(path, { cache: 'no-store' });
-  const j = await r.json();
-  if (!r.ok && r.status !== 503) { const e = new Error(j.error || ('HTTP ' + r.status)); e.status = r.status; throw e; }
-  return j;
+// o.process: a program egészének szóló kérés (nyelvek, frissítés, munkaterületek) – a válasza munkaterület-váltás után is érvényes
+async function api(path, o) {
+  const ep = wsEpoch, bound = !(o && o.process), url = apiUrl(path), quiet = path === '/api/status';   // az állapot-lekérdezés folyamatos: nem várunk rá
+  if (bound && !quiet) wsReads++;
+  try {
+    const r = await fetch(url, { cache: 'no-store' });
+    const j = await r.json();
+    if (bound && ep !== wsEpoch) return NEVER();
+    if (!r.ok && r.status !== 503) { const e = new Error(j.error || ('HTTP ' + r.status)); e.status = r.status; throw e; }
+    return j;
+  } catch (e) { if (bound && ep !== wsEpoch) return NEVER(); throw e; }
+  finally { if (bound && !quiet && ep === wsEpoch) wsReads--; }
 }
-// módosító kérés (a szerver csak a saját fejléccel fogadja el)
-async function post(path, body) {
-  const r = await fetch(path, { method: 'POST', cache: 'no-store', headers: { 'X-Idojaras': '1', 'Content-Type': 'application/json' }, body: body == null ? '' : JSON.stringify(body) });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
-  return j;
+// módosító kérés (a szerver csak a saját fejléccel fogadja el); a törzs a hívás pillanatában rögzül
+async function post(path, body, o) {
+  const ep = wsEpoch, bound = !(o && o.process), url = apiUrl(path), data = body == null ? '' : JSON.stringify(body);
+  if (bound) wsWrites++;
+  try {
+    const r = await fetch(url, { method: 'POST', cache: 'no-store', headers: { 'X-Idojaras': '1', 'Content-Type': 'application/json' }, body: data });
+    const j = await r.json().catch(() => ({}));
+    if (bound && ep !== wsEpoch) return NEVER();
+    if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+    if (/^\/api\/(store|drought)\//.test(path)) WS_TYPED = false;   // a bejegyzés mentve
+    return j;
+  } catch (e) { if (bound && ep !== wsEpoch) return NEVER(); throw e; }
+  finally { if (bound && ep === wsEpoch) wsWrites--; }
 }
+// letöltés a böngészőben (nem fetch): ugyanabból a munkaterületből
+function downloadFrom(path) { location.href = apiUrl(path); }
 
 // felület-beállítások (appdata_megjelenítő\felulet.json)
 let UI = {};
@@ -242,10 +275,22 @@ function sanitizeUi() {
   if (UI.formulas) UI.formulas = UI.formulas.filter(f => f && typeof f === 'object' && typeof f.expr === 'string' && typeof f.name === 'string');
 }
 let uiTimer = 0;
-function saveUi() { clearTimeout(uiTimer); uiTimer = setTimeout(() => post('/api/ui', UI).catch(e => toast('A beállítás nem menthető: ' + e.message)), 300); }
+// késleltetett mentés (300 ms); az időzítő a saját munkaterületéé – váltás előtt a flushUi() azonnal kiküldi
+function saveUi() { clearTimeout(uiTimer); uiTimer = wsTimer(sendUi, 300); }
+function sendUi() { uiTimer = 0; return post('/api/ui', UI).then(() => true, e => { toast('A beállítás nem menthető: ' + e.message); return false; }); }
+// a függő mentés azonnal; true, ha nincs mit menteni vagy sikerült
+async function flushUi() { if (!uiTimer) return true; clearTimeout(uiTimer); return sendUi(); }
 
 let META = null, TODAY = null, BASE = null, DETAIL = null, chart = null;
 let hideSuspect = false, detailToken = 0, currentRange = '7d', span = 7 * D;
+onWsReset(() => {
+  UI = {}; clearTimeout(uiTimer); uiTimer = 0;
+  META = TODAY = BASE = DETAIL = chart = null;
+  hideSuspect = false; currentRange = '7d'; span = 7 * D; detailToken++; baseToken++;
+  STATUS = null; SCHED = null; CLOUD_SER = {};
+  if (TZ !== 'Europe/Budapest') { TZ = 'Europe/Budapest'; buildFormatters(); }
+  clearTimeout(toastTimer); $('toast').classList.remove('show');
+});
 
 // ------------------------------------------------------------------ betöltés, hibák
 function overlay(mode, title, text, actions) {
@@ -261,6 +306,7 @@ function overlay(mode, title, text, actions) {
     b.className = 'btn' + (x.primary ? ' primary' : '');
     b.textContent = x.label; b.onclick = x.onClick; a.appendChild(b);
   });
+  overlayWsPicker();   // több munkaterületnél innen is át lehet váltani (pl. ha ebben még nincs adat)
 }
 
 let STATUS = null;
@@ -285,7 +331,7 @@ function setBusy(text, cancellable) {
   $('btnCancelDl').classList.toggle('hidden', !cancellable);
 }
 // a futó letöltés leállítása (12.3) – a már letöltött napok megmaradnak
-function cancelDownload() { $('btnCancelDl').disabled = true; post('/api/refresh/cancel').catch(() => { }).finally(() => setTimeout(() => { $('btnCancelDl').disabled = false; }, 2000)); }
+function cancelDownload() { $('btnCancelDl').disabled = true; post('/api/refresh/cancel').catch(() => { }).finally(() => wsTimer(() => { $('btnCancelDl').disabled = false; }, 2000)); }
 $('btnCancelDl').addEventListener('click', cancelDownload);
 
 function showProblem(s) {
@@ -294,7 +340,8 @@ function showProblem(s) {
     const msg = s.downloadSerial > 0 && !s.downloadOk ? '<b>' + esc(s.downloadMessage) + '</b>\n\n' : '';
     overlay('problem', 'Még nincs időjárás-adat',
       msg + esc(s.message) + '\n\nA mérési adatok helye:\n<code>' + esc(s.dataDir) + '</code>\n\n' +
-      (dl ? 'Kattints az <b>Adatok letöltése</b> gombra. Ha még nem adtad meg az API kulcsot, előbb indítsd el egyszer a <b>Letöltő.exe</b>-t dupla kattintással.'
+      (dl ? !wsIsBase() ? 'A gombra kattintva a program letölti az ehhez a munkaterülethez megadott állomás méréseit. Az első letöltés több percig is tarthat.'
+          : 'Kattints az <b>Adatok letöltése</b> gombra. Ha még nem adtad meg az API kulcsot, előbb indítsd el egyszer a <b>Letöltő.exe</b>-t dupla kattintással.'
           : 'Tedd a Letöltő.exe-t a Megjelenítő mellé, vagy másold a data mappába az <b>idojaras_adatok.csv</b> fájlt.'),
       [dl ? { label: 'Adatok letöltése', primary: true, onClick: () => reload(true) } : null,
        { label: 'Újraolvasás', primary: !dl, onClick: () => reload(false) }].filter(Boolean));
@@ -379,7 +426,9 @@ function staleLimitMin() {
   return Math.max(90, Math.round(per * 1.5));
 }
 function loadSchedule() {
-  api('/api/schedule').then(x => { SCHED = x; if (META && TODAY) renderHeader(); }).catch(() => { });
+  // az ütemezés az alap munkaterületé; a többinél nincs (kézi frissítés): a sáv küszöbe mint kikapcsolt ütemezésnél
+  if (!wsIsBase()) { SCHED = { kind: 'off' }; return; }
+  api('/api/sys/schedule').then(x => { SCHED = x; if (META && TODAY) renderHeader(); }).catch(() => { });
 }
 function renderHeader() {
   const n = TODAY.now || {};
@@ -646,7 +695,7 @@ function buildChart() {
   chart.setOption(option);
 
   let zt = 0;
-  chart.on('datazoom', () => { clearTimeout(zt); zt = setTimeout(onZoom, 220); updateSpan(); });
+  chart.on('datazoom', () => { clearTimeout(zt); zt = wsTimer(onZoom, 220); updateSpan(); });
   // a figyelők egyszer (14.6: témaváltáskor minden újraépítés újabbat tett fel); az ablakméretet a közös resizeVisibleCharts kezeli
   if (!buildChart._ro && window.ResizeObserver) { buildChart._ro = true; new ResizeObserver(() => chart && chart.getWidth() !== el.clientWidth && chart.resize()).observe(el); }
 }
@@ -913,7 +962,7 @@ async function renderSettings() {
   if (META) {
     const m = META;
     $('folders').innerHTML =
-      '<dt>Program</dt><dd><code>' + esc(m.baseDir || '') + '</code></dd>' +
+      '<dt>' + (wsIsBase() ? 'Program' : 'A munkaterület mappája') + '</dt><dd><code>' + esc(m.baseDir || '') + '</code></dd>' +
       '<dt>Adatok</dt><dd><code>' + esc(m.dir) + '</code></dd>' +
       '<dt>CSV fájlok</dt><dd>' + m.files.map(esc).join(', ') + '</dd>';
     $('about').innerHTML =
@@ -934,7 +983,7 @@ $('btnExport').addEventListener('click', async () => {
   try {
     const raw = $('exportRaw').checked ? '?raw=1' : '';
     const r = await post('/api/export' + raw);
-    if (r.download) { location.href = '/api/export.csv' + raw; msg.className = 'msg ok'; msg.textContent = 'A böngésző letölti a fájlt.'; return; }
+    if (r.download) { downloadFrom('/api/export.csv' + raw); msg.className = 'msg ok'; msg.textContent = 'A böngésző letölti a fájlt.'; return; }
     if (r.saved) { msg.className = 'msg ok'; msg.textContent = 'Elmentve (' + r.rows + ' nap): ' + r.path; }
     else if (r.error) { msg.className = 'msg err'; msg.textContent = r.error; }
   } catch (e) { msg.className = 'msg err'; msg.textContent = e.message; }
@@ -959,17 +1008,27 @@ document.addEventListener('click', e => {
 });
 
 async function init() {
-  try { UI = await api('/api/ui'); } catch (e) { UI = {}; }
+  wsSnapshot();             // a felület kiinduló állapota, mielőtt bármi rajzolódna: munkaterület-váltáskor ide áll vissza
+  await loadWorkspaces();   // a legutóbb választott munkaterület nyílik; ha már nincs meg, az alap
+  let ui; try { ui = await api('/api/ui'); } catch (e) { ui = {}; }
+  setUi(ui);
+  applyTheme(); applyFont(); applyLang().then(() => { if (lang() !== 'hu' && META) refreshView(); });
+  enterView(UI.tab || 'attekintes');
+  checkUpdate();
+}
+function setUi(ui) {
+  UI = ui;
   if (typeof UI !== 'object' || UI === null || Array.isArray(UI)) UI = {};
   sanitizeUi();
   if (UI.windUnit && !(UI.units && UI.units.wind)) { UI.units = Object.assign({}, UI.units || {}, { wind: UI.windUnit }); delete UI.windUnit; }
+}
+// a munkaterület nézetének felépítése (induláskor és váltáskor), a beállítások (UI), a téma és a nyelv után
+function enterView(tab) {
   if (typeof markOpen === 'function') markOpen();
-  applyTheme(); applyFont(); applyLang().then(() => { if (lang() !== 'hu' && META) refreshView(); });
-  syncWindUnitButtons(); syncUnitButtons();
-  showTab(UI.tab || 'attekintes', false);
+  syncWindUnitButtons(); syncUnitButtons(); wsMarks();
+  showTab(tab, false);
   start();
   loadSchedule();
-  checkUpdate();
 }
 // minden szkript betöltése után indul (a Beállítások és a többi modul függvényei addigra megvannak)
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else setTimeout(init, 0);
@@ -1055,13 +1114,14 @@ document.querySelectorAll('.msg').forEach(m => { if (!m.getAttribute('role')) m.
 
 const SAVE_BTNS = '#placeSave, #alertSave, #schedApply, #bkSave, #calSave, #suSave, #metarSave';
 // nem mentett változás jelzése a Beállítások kártyáin (7.18): a kártya címe mellett „● nem mentett”, mentéskor eltűnik
-document.addEventListener('input', e => {
-  const card = e.target.closest && e.target.closest('.settings > .card');
+function markUnsaved(el) {
+  const card = el.closest && el.closest('.settings > .card');
   // csak a mentés gombos kártyákon (a téma, nyelv, mértékegység azonnal érvényes)
   if (!card || !card.querySelector(SAVE_BTNS)) return;
   const h = card.querySelector('h3');
   if (h && !h.querySelector('.unsaved')) h.insertAdjacentHTML('beforeend', ' <span class="unsaved" title="A kártyán nem mentett változás van">● nem mentett</span>');
-});
+}
+document.addEventListener('input', e => markUnsaved(e.target));
 document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest(SAVE_BTNS);
   if (b) { const u = b.closest('.card').querySelector('h3 .unsaved'); if (u) setTimeout(() => u.remove(), 300); }

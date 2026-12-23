@@ -40,7 +40,7 @@ namespace WStation.Core
         public static void RefreshAsync(bool download)
         {
             if (Interlocked.CompareExchange(ref Ctx.Current.busy, 1, 0) != 0) return;
-            Status = download && L.FindDownloader() != null ? "downloading" : "loading";
+            Status = download && DownloaderProgram.Find() != null ? "downloading" : "loading";
             var ws = Ctx.Current;   // 2.1: a háttérmunka a hívó munkaterületén fut (kifejezett belépéssel, nem csak az öröklésre bízva)
             ThreadPool.QueueUserWorkItem(_ =>
             {
@@ -67,18 +67,15 @@ namespace WStation.Core
 
         static void RunDownloader()
         {
-            string exe = L.FindDownloader();
+            string exe = DownloaderProgram.Find();
             if (exe == null) return;
             Status = "downloading";
             Progress = "A letöltő indul...";
             cancelDownload = false;
             bool netError = false;
-            var psi = new ProcessStartInfo(exe, "--nowait")
-            {
-                UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = L.Base,
-                RedirectStandardOutput = true, RedirectStandardError = true,
-                StandardOutputEncoding = System.Text.Encoding.UTF8, StandardErrorEncoding = System.Text.Encoding.UTF8
-            };
+            var psi = DownloaderProgram.StartInfo(exe, "--nowait");
+            psi.RedirectStandardOutput = true; psi.RedirectStandardError = true;
+            psi.StandardOutputEncoding = System.Text.Encoding.UTF8; psi.StandardErrorEncoding = System.Text.Encoding.UTF8;
             using (var p = new Process { StartInfo = psi })
             {
                 DataReceivedEventHandler onLine = (o, e) =>
@@ -178,6 +175,8 @@ namespace WStation.Core
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
         delegate double Getter(int i);
 
+        // 2.3: a path a munkaterületi cím utolsó része („/api/ws/{id}/status” → „status”); a teljes címet az ApiRouter bontja fel és lép be a munkaterületbe.
+        // A rendszerszintű végpontok (nyelvek, ütemezés, frissítés, munkaterületek): SysApi.
         public static string Handle(string path, NameValueCollection q, string method, out int status)
         {
             return Handle(path, q, method, null, out status);
@@ -188,42 +187,39 @@ namespace WStation.Core
             status = 200;
             switch (path)
             {
-                case "/api/status": return StatusJson();
-                case "/api/ui": return UiSettings.Handle(method, body, out status);
-                case "/api/store/naplo": return JsonStore.Handle("naplo", method, body, out status);
-                case "/api/store/futas": return JsonStore.Handle("futas", method, body, out status);
-                case "/api/alerts": return AlertSettings.Handle(method, body, out status);
-                case "/api/alerts/test":
+                case "status": return StatusJson();
+                case "ui": return UiSettings.Handle(method, body, out status);
+                case "store/naplo": return JsonStore.Handle("naplo", method, body, out status);
+                case "store/futas": return JsonStore.Handle("futas", method, body, out status);
+                case "alerts": return AlertSettings.Handle(method, body, out status);
+                case "alerts/test":
                     if (method != "POST") { status = 405; return "{}"; }
                     return AlertSettings.Test(out status);
-                case "/api/schedule": return ScheduleJson(method == "POST" ? (body ?? "") : null, q["minutes"]);
-                case "/api/backup": return BackupJson(method, body, out status);
-                case "/api/backup/copy":
+                case "backup": return BackupJson(method, body, out status);
+                case "backup/copy":
                     if (method != "POST") { status = 405; return "{}"; }   // Mentés ablakot nyit: csak POST
                     return BackupTools.CopyLatest();
-                case "/api/backup/restore":
+                case "backup/restore":
                     if (method != "POST") { status = 405; return "{}"; }
                     return BackupTools.Restore();
-                case "/api/changelog": return ChangeLog.Handle(method, body, out status);
-                case "/api/update": return UpdateCheck.Json(method == "POST", out status);
-                case "/api/dlsettings": return DlSettings.Handle(method, body, out status);
-                case "/api/ini": return IniEdit.Handle(method, body, false, out status);
-                case "/api/ini/preview": return IniEdit.Handle(method, body, true, out status);
-                case "/api/calib": return Calib.Handle(method, body, out status);
-                case "/api/langs": return Langs.ListJson();
-                case "/api/open":
+                case "changelog": return ChangeLog.Handle(method, body, out status);
+                case "dlsettings": return DlSettings.Handle(method, body, out status);
+                case "ini": return IniEdit.Handle(method, body, false, out status);
+                case "ini/preview": return IniEdit.Handle(method, body, true, out status);
+                case "calib": return Calib.Handle(method, body, out status);
+                case "open":
                     if (method != "POST") { status = 405; return "{}"; }
                     return OpenFolder(q["what"], out status);
-                case "/api/reload":
+                case "reload":
                     // mellékhatásos kérés: csak POST (saját fejléccel), így egy idegen weboldal nem indíthatja el
                     if (method != "POST") { status = 405; return "{}"; }
                     AppState.RefreshAsync(false);
                     return StatusJson();
-                case "/api/refresh/cancel":
+                case "refresh/cancel":
                     if (method != "POST") { status = 405; return "{}"; }
                     AppState.CancelDownload();
                     return StatusJson();
-                case "/api/refresh":
+                case "refresh":
                     if (method != "POST") { status = 405; return "{}"; }   // letöltést indít (API-kvóta): csak POST
                     AppState.RefreshAsync(q["download"] != "0");
                     return StatusJson();
@@ -232,38 +228,38 @@ namespace WStation.Core
             if (ds == null) { status = 503; return StatusJson(); }
             switch (path)
             {
-                case "/api/meta": return Meta(ds);
-                case "/api/today": return Today(ds, AppState.S);
-                case "/api/series": return Series(ds, AppState.S, q);
-                case "/api/export":
+                case "meta": return Meta(ds);
+                case "today": return Today(ds, AppState.S);
+                case "series": return Series(ds, AppState.S, q);
+                case "export":
                     if (method != "POST") { status = 405; return "{}"; }   // Mentés ablakot nyit: csak POST
                     return Export.SaveWithDialog(ds, q["raw"] == "1");
-                case "/api/days": return Days(ds, q["clean"] != "0");
-                case "/api/drought": return DroughtJson(ds);
-                case "/api/rainevents": return Analysis.RainEventsJson(ds, q["clean"] != "0", AppState.S);
-                case "/api/events": return Analysis.EventsJson(ds, AppState.S);
-                case "/api/records": { int y; int.TryParse(q["year"] ?? "0", out y); return Analysis.RecordsJson(ds, AppState.S, q["clean"] != "0", y, q["ranges"]); }
-                case "/api/wind": return Analysis.WindJson(ds, AppState.S, QLong(q, "from", ds.T[0] * 1000), QLong(q, "to", ds.T[ds.N - 1] * 1000));
+                case "days": return Days(ds, q["clean"] != "0");
+                case "drought": return DroughtJson(ds);
+                case "rainevents": return Analysis.RainEventsJson(ds, q["clean"] != "0", AppState.S);
+                case "events": return Analysis.EventsJson(ds, AppState.S);
+                case "records": { int y; int.TryParse(q["year"] ?? "0", out y); return Analysis.RecordsJson(ds, AppState.S, q["clean"] != "0", y, q["ranges"]); }
+                case "wind": return Analysis.WindJson(ds, AppState.S, QLong(q, "from", ds.T[0] * 1000), QLong(q, "to", ds.T[ds.N - 1] * 1000));
                 // felhőzet-becslés (TERV_4 5. pont)
-                case "/api/cloud": return Cloud.SeriesJson(ds, AppState.S, QLong(q, "from", (ds.T[ds.N - 1] - 7 * 86400) * 1000), QLong(q, "to", (ds.T[ds.N - 1] + 1) * 1000));
-                case "/api/cloud/now": return Cloud.NowJson(ds, AppState.S);
-                case "/api/cloud/days": return Cloud.DaysJson(ds, AppState.S);
-                case "/api/cloud/metar":
+                case "cloud": return Cloud.SeriesJson(ds, AppState.S, QLong(q, "from", (ds.T[ds.N - 1] - 7 * 86400) * 1000), QLong(q, "to", (ds.T[ds.N - 1] + 1) * 1000));
+                case "cloud/now": return Cloud.NowJson(ds, AppState.S);
+                case "cloud/days": return Cloud.DaysJson(ds, AppState.S);
+                case "cloud/metar":
                     if (method == "POST")
                     {
                         // „Letöltés most”: a Letöltő csak a METAR-t kéri le (rövid időkorláttal; a fő letöltéshez nem nyúl)
-                        string exe = AppState.L.FindDownloader();
+                        string exe = DownloaderProgram.Find();
                         if (exe == null) return "{\"error\":\"Nem találom a Letöltőt a programmappában.\"}";
-                        var p = Process.Start(new ProcessStartInfo(exe, "--metar --nowait") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = AppState.L.Base });
+                        var p = Process.Start(DownloaderProgram.StartInfo(exe, "--metar", "--nowait"));
                         if (!p.WaitForExit(40000)) { try { p.Kill(); } catch { } return "{\"error\":\"A METAR-letöltés nem fejeződött be 40 másodperc alatt.\"}"; }
                         if (p.ExitCode != 0) return "{\"error\":\"A METAR nem érhető el (nincs internet, vagy hibás a repülőtér kódja). Részletek: appdata_letöltő\\\\lekerdezes_naplo.log\"}";
                     }
                     return Cloud.MetarJson(ds, AppState.S, AppState.L);
-                case "/api/hourly": return Analysis.HourlyJson(ds, q["metric"] ?? "temp", q["ranges"]);
-                case "/api/quality": return Analysis.QualityJson(ds, q["ranges"]);
-                case "/api/vars": return Analysis.VarsJson(ds, q);
-                case "/api/at": return Analysis.AtJson(ds, QLong(q, "t", ds.T[ds.N - 1] * 1000));
-                case "/api/drought/config":
+                case "hourly": return Analysis.HourlyJson(ds, q["metric"] ?? "temp", q["ranges"]);
+                case "quality": return Analysis.QualityJson(ds, q["ranges"]);
+                case "vars": return Analysis.VarsJson(ds, q);
+                case "at": return Analysis.AtJson(ds, QLong(q, "t", ds.T[ds.N - 1] * 1000));
+                case "drought/config":
                     if (method != "POST") { status = 405; return "{}"; }
                     try
                     {
@@ -274,17 +270,17 @@ namespace WStation.Core
                     }
                     catch (Exception ex) { status = 400; return new JW().Obj().P("error", "Érvénytelen beállítás: " + ex.Message).End().ToString(); }
                     return DroughtJson(ds);
-                case "/api/drought/reset":
+                case "drought/reset":
                     if (method != "POST") { status = 405; return "{}"; }
                     DroughtStore.Save(DConfig.Defaults());
                     return DroughtJson(ds);
-                case "/api/drought/preset":
+                case "drought/preset":
                     if (method != "POST") { status = 405; return "{}"; }
                     try { DroughtStore.SavePreset(q["kind"] ?? "", q["name"] ?? "", body); }
                     catch (Exception ex) { status = 400; return new JW().Obj().P("error", ex.Message).End().ToString(); }
                     return DroughtJson(ds);
-                case "/api/presets": return DroughtStore.Serialize(DroughtStore.Presets());
-                case "/api/drought/preset-delete":
+                case "presets": return DroughtStore.Serialize(DroughtStore.Presets());
+                case "drought/preset-delete":
                     if (method != "POST") { status = 405; return "{}"; }
                     DroughtStore.DeletePreset(q["kind"] ?? "", q["name"] ?? "");
                     return DroughtJson(ds);
@@ -294,10 +290,10 @@ namespace WStation.Core
         }
 
         // body: {kind, minutes, time, days[]} – vagy (régi forma) ?minutes=N
-        static string ScheduleJson(string body, string minutesQ)
+        internal static string ScheduleJson(string body, string minutesQ)
         {
             string msg = null, before = null;
-            string exe = AppState.L.FindDownloader();
+            string exe = DownloaderProgram.Find();
             var sched = Host.Scheduler;   // 1.5: a Feladatütemező a gazdától jön
             if (sched == null) return "{\"error\":\"Az automatikus letöltés ütemezése ezen a gépen nem érhető el.\"}";
             if (body != null)
@@ -336,10 +332,10 @@ namespace WStation.Core
             string dir = Path.Combine(AppState.L.DlApp, "mentesek");
             if (method == "POST")
             {
-                string exe = AppState.L.FindDownloader();
+                string exe = DownloaderProgram.Find();
                 if (exe == null) return "{\"error\":\"Nem találom a Letöltő.exe-t.\"}";
                 // nagy adatállománynál a tömörítés percekig tarthat: legfeljebb 10 percet várunk (2.2.7.2)
-                using (var p = Process.Start(new ProcessStartInfo(exe, "--mentes --most") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = AppState.L.Base }))
+                using (var p = Process.Start(DownloaderProgram.StartInfo(exe, "--mentes", "--most")))
                 {
                     if (p == null) return "{\"error\":\"A Letöltő nem indítható.\"}";
                     if (!p.WaitForExit(600000))
@@ -371,9 +367,9 @@ namespace WStation.Core
                 int st;
                 var j = (Dictionary<string, object>)Json.DeserializeObject(BackupJson("GET", null, out st));
                 if (!(j["due"] is bool) || !(bool)j["due"]) return;
-                string exe = AppState.L.FindDownloader();
+                string exe = DownloaderProgram.Find();
                 if (exe == null) return;
-                Process.Start(new ProcessStartInfo(exe, "--mentes") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = AppState.L.Base });
+                Process.Start(DownloaderProgram.StartInfo(exe, "--mentes"));
                 AppState.Log("Esedékes biztonsági mentés elindítva (induláskor).");
             }
             catch (Exception ex) { AppState.Log("Az induláskori mentés-ellenőrzés nem sikerült: " + ex.Message); }
@@ -401,7 +397,7 @@ namespace WStation.Core
             var w = new JW().Obj()
                 .P("status", AppState.Status).P("message", AppState.Message).P("progress", AppState.Progress)
                 .P("dir", AppState.L.Base).P("dataDir", AppState.L.Data).P("hasData", AppState.Data != null).P("version", Version)
-                .P("hasDownloader", AppState.L.FindDownloader() != null).P("downloadSerial", Interlocked.Read(ref Ctx.Current.DownloadSerial))
+                .P("hasDownloader", DownloaderProgram.Find() != null).P("downloadSerial", Interlocked.Read(ref Ctx.Current.DownloadSerial))
                 .P("downloadMessage", AppState.DownloadMessage).P("downloadOk", AppState.DownloadOk);
             return w.End().ToString();
         }

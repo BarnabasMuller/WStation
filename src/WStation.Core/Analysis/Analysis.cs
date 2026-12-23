@@ -723,9 +723,9 @@ namespace WStation.Core
         public static string Test(out int status)
         {
             status = 200;
-            string exe = AppState.L.FindDownloader();
+            string exe = DownloaderProgram.Find();
             if (exe == null) return "{\"error\":\"Nem találom a Letöltő.exe-t.\"}";
-            try { Process.Start(new ProcessStartInfo(exe, "--teszt-ertesites") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = AppState.L.Base }); }
+            try { Process.Start(DownloaderProgram.StartInfo(exe, "--teszt-ertesites")); }
             catch (Exception ex) { return "{\"error\":\"" + ex.Message.Replace("\"", "'") + "\"}"; }
             return "{\"ok\":true}";
         }

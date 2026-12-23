@@ -45,6 +45,7 @@ function simulateDemand(p, r, target) {
 }
 
 let wCal = null, wBars = null;
+onWsReset(() => { wCal = wBars = null; });
 function renderWaterUse() {
   const box = $('waterUse');
   if (!box || !DR) return;

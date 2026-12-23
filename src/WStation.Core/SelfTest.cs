@@ -156,7 +156,7 @@ namespace WStation.Core
                 {
                     var q = new NameValueCollection { { "from", ((g0.From - 6 * 3600) * 1000).ToString(Inv) }, { "to", ((g0.To + 6 * 3600) * 1000).ToString(Inv) }, { "n", "5000" } };
                     int st;
-                    string json = Api.Handle("/api/series", q, "GET", out st);
+                    string json = Api.Handle("series", q, "GET", out st);
                     var root = (Dictionary<string, object>)Json.DeserializeObject(json);
                     var temp = (Dictionary<string, object>)((Dictionary<string, object>)root["groups"])["temp"];
                     var ts = ((object[])temp["t"]).Select(x => Convert.ToInt64(x)).ToList();
@@ -174,7 +174,7 @@ namespace WStation.Core
                 {
                     var q = new NameValueCollection { { "n", "1500" } };
                     int st;
-                    string json = Api.Handle("/api/series", q, "GET", out st);
+                    string json = Api.Handle("series", q, "GET", out st);
                     var root = (Dictionary<string, object>)Json.DeserializeObject(json);
                     var temp = (Dictionary<string, object>)((Dictionary<string, object>)root["groups"])["temp"];
                     int pts = ((object[])temp["t"]).Length;
@@ -226,7 +226,7 @@ namespace WStation.Core
                 // --- napi végpont (naptár, heti összesítő)
                 {
                     int sdays;
-                    var root = (Dictionary<string, object>)Json.DeserializeObject(Api.Handle("/api/days", new NameValueCollection { { "clean", "1" } }, "GET", out sdays));
+                    var root = (Dictionary<string, object>)Json.DeserializeObject(Api.Handle("days", new NameValueCollection { { "clean", "1" } }, "GET", out sdays));
                     var dates = (object[])root["date"]; var rain = (object[])root["rain"]; var pc = (object[])root["presChg"];
                     int k = Array.IndexOf(dates, "2026-10-10");
                     Ok(sdays == 200 && dates.Length == ds.Days.Count && (!sample || (k >= 0 && Math.Abs(Convert.ToDouble(rain[k]) - 20.32) < 0.01)) && pc.Any(x => x != null),
@@ -340,8 +340,8 @@ namespace WStation.Core
 
                 // --- a "Ma" és a meta végpont nem dob hibát
                 int s1, s2;
-                string m = Api.Handle("/api/meta", new NameValueCollection(), "GET", out s1);
-                string td = Api.Handle("/api/today", new NameValueCollection(), "GET", out s2);
+                string m = Api.Handle("meta", new NameValueCollection(), "GET", out s1);
+                string td = Api.Handle("today", new NameValueCollection(), "GET", out s2);
                 Ok(s1 == 200 && s2 == 200 && td.Contains("\"now\""), "A meta és a Ma végpont működik", m.Length + " + " + td.Length + " bájt");
 
                 // --- biztonsági javítások (2.2.7.1)
@@ -351,8 +351,8 @@ namespace WStation.Core
                 Ok(injOk && keyOk && Guard.IniLine("CsendesIg", "7") == "CsendesIg=7", "Ini-írás: sortörés és „=” a kulcsban elutasítva (2.2.7.1)");
 
                 if (!File.Exists(a.DlIni)) File.WriteAllLines(a.DlIni, new[] { "CsendesIg=7" });
-                int sa1, sa2; string ar = Api.Handle("/api/alerts", new NameValueCollection(), "POST", "{\"CsendesIg\":\"7\\nApiBaseUrl=x\"}", out sa1);
-                Api.Handle("/api/alerts", new NameValueCollection(), "POST", "{\"CsendesIg\":\"6\",\"FagyHatar\":\"-2.5\"}", out sa2);
+                int sa1, sa2; string ar = Api.Handle("alerts", new NameValueCollection(), "POST", "{\"CsendesIg\":\"7\\nApiBaseUrl=x\"}", out sa1);
+                Api.Handle("alerts", new NameValueCollection(), "POST", "{\"CsendesIg\":\"6\",\"FagyHatar\":\"-2.5\"}", out sa2);
                 var al = Settings.ReadIni(a.DlIni); string q1, q2;
                 al.TryGetValue("CsendesIg", out q1); al.TryGetValue("FagyHatar", out q2);
                 Ok(sa1 == 400 && sa2 == 200 && q1 == "6" && q2 == "-2.5" && !File.ReadAllText(a.DlIni).Contains("ApiBaseUrl=x"),
@@ -377,14 +377,15 @@ namespace WStation.Core
                 Ok(v1 == "JELENLEGI" && v2 == "ALLOMAS1" && v3 == null && v4 == "3", "Visszaállítás: a mostani API-kulcs és állomás marad, idegen ApiBaseUrl nem jön át (2.2.7.1)", v1 + " / " + v2 + " / " + (v3 ?? "–") + " / " + v4);
 
                 // a helyi API csak a munkamenet-azonosítóval (cookie) válaszol (2.2.7.2)
-                var srv = new Server { Workspace = Ctx.Current };   // 2.1: a szerver a teszt munkaterületét szolgálja ki
+                // 2.3: a szerver nyilvántartással indul; a teszt mappája az alap munkaterület (a betöltése itt nem kell)
+                var srv = new Server { Registry = new WorkspaceRegistry(tmp, loader: w => { }) };
                 srv.Start(0);
                 try
                 {
                     var jar = new System.Net.CookieContainer();
-                    int c1 = HttpStatus(srv.Url + "api/status", null), c0 = HttpStatus(srv.Url + "?t=rossz", null);
+                    int c1 = HttpStatus(srv.Url + "api/ws/alap/status", null), c0 = HttpStatus(srv.Url + "?t=rossz", null);
                     HttpStatus(srv.AuthUrl, jar);
-                    int c2 = HttpStatus(srv.Url + "api/status", jar), c3 = HttpStatus(srv.Url + "api/backup/latest.zip", null);
+                    int c2 = HttpStatus(srv.Url + "api/ws/alap/status", jar), c3 = HttpStatus(srv.Url + "api/ws/alap/backup/latest.zip", null);
                     Ok(c1 == 401 && c0 == 403 && c2 == 200 && c3 == 401, "Helyi API: azonosító nélkül elutasítva, a program címével elérhető (2.2.7.2)", c1 + " / " + c0 + " / " + c2 + " / " + c3);
                 }
                 finally { srv.Stop(); }

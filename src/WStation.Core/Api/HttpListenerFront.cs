@@ -39,12 +39,15 @@ namespace WStation.Core
             return diff == 0;
         }
         public string WebDir; // fejlesztéshez: ha meg van adva, a felület fájljait innen olvassa
-        // 2.1: a munkaterület, amelyet ez a szerver kiszolgál (egyelőre egyetlen, az alap); minden kérés a legelején ebbe lép be (PLAN-3.0 6.2)
-        public WorkspaceContext Workspace;
+        // 2.3: a munkaterületek nyilvántartása; minden API-kérés a címében lévő munkaterületbe lép be (ApiRouter, PLAN-3.0 6.5)
+        public WorkspaceRegistry Registry;
+        // a régóta nem használt munkaterületek kiürítése a memóriából (PLAN-3.0 6.4): ennyi időnként nézzük meg
+        static readonly TimeSpan EvictEvery = TimeSpan.FromMinutes(5);
+        Timer evictTimer;
 
         public void Start(int port)
         {
-            if (Workspace == null) throw new InvalidOperationException("A szervernek nincs munkaterülete (Server.Workspace).");
+            if (Registry == null) throw new InvalidOperationException("A szervernek nincs munkaterület-nyilvántartása (Server.Registry).");
             var rnd = new Random();
             for (int attempt = 0; attempt < 30; attempt++)
             {
@@ -67,10 +70,12 @@ namespace WStation.Core
             if (listener == null) throw new Exception("Nem sikerült helyi portot nyitni a felülethez.");
             var th = new Thread(Loop) { IsBackground = true, Name = "http" };
             th.Start();
+            evictTimer = new Timer(_ => Registry.EvictIdle(), null, EvictEvery, EvictEvery);
         }
 
         public void Stop()
         {
+            if (evictTimer != null) evictTimer.Dispose();
             try { listener.Stop(); listener.Close(); } catch { }
         }
 
@@ -81,8 +86,7 @@ namespace WStation.Core
                 HttpListenerContext ctx;
                 try { ctx = listener.GetContext(); }
                 catch { break; }
-                var ws = Workspace;
-                ThreadPool.QueueUserWorkItem(_ => { using (Ctx.Enter(ws)) Handle(ctx); });
+                ThreadPool.QueueUserWorkItem(_ => Handle(ctx));
             }
         }
 
@@ -153,27 +157,10 @@ namespace WStation.Core
                             reqBody = sb.ToString();
                         }
                     }
-                    var latestZip = path == "/api/backup/latest.zip" ? BackupTools.Latest() : null;
-                    if (latestZip != null)
-                    {
-                        // böngészős módban a legutóbbi mentés letöltésként
-                        body = File.ReadAllBytes(latestZip.FullName);
-                        type = "application/zip";
-                        resp.Headers["Content-Disposition"] = "attachment; filename=\"" + latestZip.Name + "\"";
-                    }
-                    else if (path == "/api/export.csv")
-                    {
-                        // böngészős módban letöltésként adjuk
-                        body = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(Export.DailyCsv(AppState.Data, req.QueryString["raw"] == "1"))).ToArray();
-                        type = "text/csv; charset=utf-8";
-                        resp.Headers["Content-Disposition"] = "attachment; filename=\"" + Export.FileName() + "\"";
-                    }
-                    else
-                    {
-                        string json = Api.Handle(path, req.QueryString, req.HttpMethod, reqBody, out status);
-                        body = Encoding.UTF8.GetBytes(json);
-                        type = "application/json; charset=utf-8";
-                    }
+                    // csak a szó szerint így kért cím érvényes: „..”, „//” vagy %-kódolt alak (amit az Uri csendben átírna) 404
+                    var api = RawPath(req) == path ? ApiRouter.Handle(Registry, path, req.QueryString, req.HttpMethod, reqBody) : ApiRouter.NotFound();
+                    body = api.Body; type = api.Type; status = api.Status;
+                    if (api.FileName != null) resp.Headers["Content-Disposition"] = "attachment; filename=\"" + api.FileName + "\"";
                     resp.Headers["Cache-Control"] = "no-store";
                 }
                 else
@@ -206,6 +193,14 @@ namespace WStation.Core
                 }
                 catch { }
             }
+        }
+
+        // a kért útvonal úgy, ahogy a kérésben állt (lekérdezés nélkül)
+        static string RawPath(HttpListenerRequest req)
+        {
+            string raw = req.RawUrl ?? "";
+            int i = raw.IndexOf('?');
+            return i < 0 ? raw : raw.Substring(0, i);
         }
 
         const int MaxBody = 10 * 1024 * 1024;

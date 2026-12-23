@@ -61,7 +61,7 @@ namespace WStation.Core
         /// <summary>Ennyi tétlenség után ürül ki egy munkaterület a memóriából (PLAN-3.0 6.4).</summary>
         public static readonly TimeSpan IdleLimit = TimeSpan.FromMinutes(30);
 
-        const int MaxNameLength = 60;
+        internal const int MaxNameLength = 60;
         const string IdChars = "abcdefghijklmnopqrstuvwxyz0123456789";
 
         sealed class Entry
@@ -150,7 +150,10 @@ namespace WStation.Core
         // ================================================================== létrehozás, átnevezés, törlés
 
         /// <summary>Új munkaterület: <c>munkateruletek\&lt;id&gt;\</c>, 8 karakteres véletlen azonosítóval.</summary>
-        public WorkspaceInfo Create(string name)
+        /// <param name="name">A neve (egyedi, legfeljebb 60 karakter).</param>
+        /// <param name="prepare">A kezdő fájlok megírása (2.3: kulcs, állomás, felületi beállítások) – az új munkaterületbe belépve fut, MIELŐTT a
+        /// munkaterület a nyilvántartásba kerül; ha kivételt dob, nem jön létre félkész munkaterület.</param>
+        public WorkspaceInfo Create(string name, Action<WorkspaceContext> prepare = null)
         {
             name = CleanName(name);
             lock (gate)
@@ -172,6 +175,11 @@ namespace WStation.Core
                     Guard.CreateDirectory(l.DlApp);
                 }
                 var e = new Entry { Id = id, Name = name, Mappa = WorkspacesDirName + "/" + id, Folder = folder, Raw = new Dictionary<string, object>() };
+                if (prepare != null)
+                {
+                    var fresh = NewContext(e);
+                    using (Ctx.Enter(fresh)) prepare(fresh);
+                }
                 try { Mutate(() => entries.Add(e)); }
                 catch { entries.Remove(e); throw; }   // a kiírás nem sikerült: a memória is a lemezt mutassa (a létrehozott üres mappa megmarad, a rajta lévő azonosító többé nem kerül elő)
                 return Info(e);
@@ -320,12 +328,17 @@ namespace WStation.Core
             Slot s;
             if (!slots.TryGetValue(e.Id, out s))
             {
-                s = new Slot { Ws = new WorkspaceContext(Layout.For(e.Folder), GuardFor(e), e.Id) };
+                s = new Slot { Ws = NewContext(e) };
                 slots[e.Id] = s;
                 created = true;
             }
             s.LastUsedUtc = Clock.UtcNow;
             return s;
+        }
+
+        WorkspaceContext NewContext(Entry e)
+        {
+            return new WorkspaceContext(Layout.For(e.Folder), GuardFor(e), e.Id, e.IsBase ? null : Layout.For(home));
         }
 
         WorkspaceGuard GuardFor(Entry e)

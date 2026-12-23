@@ -78,18 +78,21 @@ function refreshView() {
 }
 
 // ------------------------------------------------------------------ nyelv
+let DL_LANG_OK = false;   // ennek a munkaterületnek a Letöltője már a felület nyelvére állt
 async function applyLang() {
   document.documentElement.lang = lang();
   buildFormatters();
   if (typeof applyI18n === 'function') {
-    if (!applyLang._list) {
-      applyLang._list = true; await i18nLoadList();
+    if (!applyLang._list) { applyLang._list = true; await i18nLoadList(); }
+    if (!DL_LANG_OK) {
+      DL_LANG_OK = true;
       // a Letöltő nyelve kövesse a felületét (pl. a telepítőben választott nyelv után)
       api('/api/dlsettings').then(d => { if (d.hasIni && d.Nyelv !== lang()) post('/api/dlsettings', { Nyelv: lang() }).catch(() => { }); }).catch(() => { });
     }
     await applyI18n(); i18nWatch();
   }
   $('langSel').value = lang();
+  renderWsPicker(); renderWorkspaces();   // az alap munkaterület neve a felület nyelvén
 }
 $('langSel').addEventListener('change', async e => {
   const old = UI.lang || 'hu';
@@ -117,7 +120,7 @@ function setFont(m, log) {
   if (old === m) return;
   UI.minFont = m; saveUi(); applyFont();
   if (log) logUi('minFont', old ? old + ' px' : 'alap', m ? m + ' px' : 'alap');
-  clearTimeout(window._fontT); window._fontT = setTimeout(refreshView, 150);
+  clearTimeout(window._fontT); window._fontT = wsTimer(refreshView, 150);
 }
 $('fontSel').addEventListener('change', e => { if (e.target.value !== '') setFont(+e.target.value, true); });
 $('fontRange').addEventListener('input', e => setFont(+e.target.value, false));
@@ -197,7 +200,7 @@ $('schedApply').addEventListener('click', async () => {
   const msg = $('schedMsg');
   msg.className = 'msg'; msg.textContent = 'Beállítás…';
   try {
-    const s = await post('/api/schedule', spec);
+    const s = await post('/api/sys/schedule', spec);
     renderScheduleV2(s);
     msg.className = 'msg ' + (s.message && /nem sikerült|érvénytelen|válassz|kell/i.test(s.message) ? 'err' : 'ok');
     msg.textContent = s.message || 'Kész.';
@@ -229,7 +232,7 @@ $('bkCopy').addEventListener('click', async () => {
   const m = $('bkMsg'); m.className = 'msg'; m.textContent = '';
   try {
     const r = await post('/api/backup/copy');
-    if (r.download) { location.href = '/api/backup/latest.zip'; m.className = 'msg ok'; m.textContent = 'A böngésző letölti a legutóbbi mentést.'; }
+    if (r.download) { downloadFrom('/api/backup/latest.zip'); m.className = 'msg ok'; m.textContent = 'A böngésző letölti a legutóbbi mentést.'; }
     else if (r.saved) { m.className = 'msg ok'; m.textContent = '✔ Másolat elmentve: ' + r.path; }
     else if (r.error) { m.className = 'msg err'; m.textContent = '⚠ ' + r.error; }
   } catch (e) { m.className = 'msg err'; m.textContent = '⚠ ' + e.message; }
@@ -257,6 +260,7 @@ $('bkNow').addEventListener('click', async () => {
 
 // ------------------------------------------------------------------ változásnapló
 let CL = [];
+onWsReset(() => { CL = []; clearTimeout(window._fontT); DL_LANG_OK = false; });
 async function loadChangelog() {
   try { CL = await api('/api/changelog'); } catch (e) { CL = []; }
   renderChangelog();
@@ -330,14 +334,14 @@ async function revertChange(e) {
 // ------------------------------------------------------------------ frissítés-ellenőrzés
 async function checkUpdate() {
   try {
-    const u = await api('/api/update');
+    const u = await api('/api/sys/update', { process: true });
     const b = $('updateBanner');
     if (!u.available) { b.classList.add('hidden'); return; }
     b.innerHTML = '⬆ Elérhető a <b>' + esc(u.version) + '</b> verzió (most: ' + esc(u.current) + '). <button class="btn primary small" id="updNow">Telepítés most</button> <span class="muted">A program bezárul, a telepítő frissíti; az adatok és a beállítások megmaradnak.</span>';
     b.classList.remove('hidden');
     $('updNow').addEventListener('click', async () => {
       if (!(await askConfirm(tf('Bezárod a programot, és elindítod a(z) {v} verzió telepítőjét?', { v: u.version }), { sub: 'Az adatok és a beállítások megmaradnak.', ok: 'Telepítés most', cancel: 'Később' }))) return;
-      await post('/api/update');
+      await post('/api/sys/update', null, { process: true });
     });
   } catch (e) { }
 }
@@ -446,7 +450,9 @@ async function renderMetar() {
 // ------------------------------------------------------------------ a Beállítások fül megnyitásakor
 async function renderSettingsV2() {
   applyFont(); syncUnitButtons(); $('langSel').value = lang();
-  try { renderScheduleV2(await api('/api/schedule')); } catch (e) { $('schedNow').textContent = 'nem lekérdezhető'; }
+  renderWorkspaces();
+  // az ütemezés csak az alap munkaterületé; a többinél a kártya a magyarázatot mutatja (wsMarks)
+  if (wsIsBase()) try { renderScheduleV2(await api('/api/sys/schedule')); } catch (e) { $('schedNow').textContent = 'nem lekérdezhető'; }
   loadBackup(); loadChangelog(); renderPlace().catch(e => { $('placeBox').textContent = 'Nem tölthető be: ' + e.message; });
   renderMetar().catch(e => { $('metarBox').textContent = 'Nem tölthető be: ' + e.message; });
   if (typeof renderCalib === 'function') renderCalib();

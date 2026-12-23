@@ -81,6 +81,7 @@ const FX = {
 
 // ------------------------------------------------------------------ ablak
 let INI = null;
+onWsReset(() => { INI = null; });
 async function getIni(force) { if (!INI || force) INI = await api('/api/ini'); return INI; }
 
 function fxDefs(params, ini) {
@@ -196,8 +197,8 @@ async function renderSuspect(box) {
       $('suSum').innerHTML = tf('Így {n} mérés lenne gyanús, az összes {all} közül ({pct}%).', { n: '<b>' + num(p.flagged, 0) + '</b>', all: num(p.n, 0), pct: num(p.flagged / Math.max(1, p.n) * 100, 2) });   // 6.37
     } catch (e) { $('suSum').textContent = '⚠ ' + e.message; }
   };
-  box.addEventListener('change', () => { clearTimeout(box._t); box._t = setTimeout(preview, 250); });
-  box.addEventListener('input', e => { if (e.target.classList.contains('inp')) { clearTimeout(box._t); box._t = setTimeout(preview, 500); } });
+  box.addEventListener('change', () => { clearTimeout(box._t); box._t = wsTimer(preview, 250); }, { signal: wsSignal() });
+  box.addEventListener('input', e => { if (e.target.classList.contains('inp')) { clearTimeout(box._t); box._t = wsTimer(preview, 500); } }, { signal: wsSignal() });
   $('suReset').addEventListener('click', () => {
     box.querySelectorAll('[data-su]').forEach(c => c.checked = iniVal(ini, c.dataset.su, 'defaults'));
     box.querySelectorAll('.su-params [data-k]').forEach(el => el.value = String(iniVal(ini, el.dataset.k, 'defaults')).replace('.', decSep()));
