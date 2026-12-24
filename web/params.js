@@ -9,6 +9,7 @@ function setBackgroundInert(on) { document.querySelectorAll('body > header, body
 function openModal(html) {
   if ($('modal').classList.contains('hidden')) MODAL_OPENER = document.activeElement;
   $('modalBody').innerHTML = html;
+  lockFields($('modalBody'), '.ptable [data-k], #msText');
   MODAL_DIRTY = false; MODAL_VALIDATE = null;
   const h = $('modalBody').querySelector('h2, h3');
   if (h) { h.id = 'modalTitle'; h.tabIndex = -1; $('modal').setAttribute('aria-labelledby', 'modalTitle'); } else $('modal').removeAttribute('aria-labelledby');
@@ -242,7 +243,7 @@ async function getPresets(force) { if (!PRESETS || force) PRESETS = await api('/
 
 function presetBar(kind) {
   const list = (PRESETS || []).filter(p => p.kind === kind);
-  return '<div class="preset-bar"><b>Mentett beállítások:</b>' +
+  return '<div class="preset-bar csakAdmin"><b>Mentett beállítások:</b>' +
     '<select class="sel" id="psel">' + presetOptions(list) + '</select>' +
     '<button class="btn" id="pload"' + (list.length ? '' : ' disabled') + '>Betöltés</button>' +
     '<button class="btn" id="pdel"' + (list.length ? '' : ' disabled') + '>Törlés</button>' +
