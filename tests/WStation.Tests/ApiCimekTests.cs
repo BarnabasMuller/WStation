@@ -571,7 +571,7 @@ namespace WStation.Tests
             ["F"] = "a TZ-ből épül (buildFormatters)", ["toastTimer"] = "a kiürítés leállítja", ["uiTimer"] = "a kiürítés leállítja", ["currentTab"] = "ugyanaz a fül marad nyitva",
             ["SERIES_INFO"] = "a grafikon építésekor töltődik újra", ["I18N"] = "a nyelv szótára", ["I18N_LANGS"] = "a program nyelvei", ["I18N_MO"] = "fordító figyelő", ["I18N_ARR"] = "a szótárból épül", ["VAR_LOOKUP"] = "a képletnyelv szavai",
             ["WORKSPACES"] = "a munkaterületek listája", ["WS_SWITCHING"] = "a váltás állapota", ["WS_WANT"] = "a váltás állapota", ["WS_BROKEN"] = "a nyilvántartás jelzése",
-            ["ROLE"] = "a bejelentkezésé, nem a munkaterületé (4.2)", ["CAPS"] = "a gazda képességei", ["MODAL_OPENER"] = "a closeModal üríti", ["MODAL_DIRTY"] = "a closeModal üríti", ["MODAL_VALIDATE"] = "a closeModal üríti",
+            ["NOTIF"] = "a program egészéé (4.3)", ["ROLE"] = "a bejelentkezésé, nem a munkaterületé (4.2)", ["CAPS"] = "a gazda képességei", ["MODAL_OPENER"] = "a closeModal üríti", ["MODAL_DIRTY"] = "a closeModal üríti", ["MODAL_VALIDATE"] = "a closeModal üríti",
         };
 
         [Fact]

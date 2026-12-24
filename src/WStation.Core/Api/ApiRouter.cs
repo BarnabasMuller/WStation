@@ -51,7 +51,7 @@ namespace WStation.Core
         }
 
         /// <summary>Az ellenőrzött kérés futtatása a saját munkaterületében (a rendszerszintűé az alapban).</summary>
-        public static ApiResponse Run(WorkspaceRegistry registry, Route route, string id, NameValueCollection q, string body, Role role)
+        public static ApiResponse Run(WorkspaceRegistry registry, Route route, string id, NameValueCollection q, string body, Role role, string session = null)
         {
             WorkspaceLease lease;
             try
@@ -64,7 +64,7 @@ namespace WStation.Core
                 lease = registry.Enter(id ?? WorkspaceRegistry.BaseId);
             }
             catch (KeyNotFoundException) { return NoWorkspace(); }   // a keresés és a belépés között törölték
-            using (lease) return Run(route, new ApiCall { Registry = registry, Query = q, Method = route.Method, Body = body, Role = role });
+            using (lease) return Run(route, new ApiCall { Registry = registry, Query = q, Method = route.Method, Body = body, Role = role, Session = session });
         }
 
         /// <summary>A kezelő a már belépett környezetben; a kivételekből érthető hibaválasz lesz.</summary>

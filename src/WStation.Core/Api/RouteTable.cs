@@ -37,6 +37,8 @@ namespace WStation.Core
         public WorkspaceRegistry Registry;
         public NameValueCollection Query;
         public string Method, Body;
+        /// <summary>A munkamenet azonosítója (a sütié); csak összehasonlításra, kiírni tilos.</summary>
+        public string Session;
         public Role Role = Role.Admin;
         /// <summary>A kérés kezdetekor betöltött adat (egy közben lefutó újratöltés nem cseréli ki a kezelő alatt); null, ha nincs.</summary>
         public Dataset Data;
@@ -100,6 +102,10 @@ namespace WStation.Core
             Post("sys/workspaces/rename",   Admin, Audit, SysApi.Rename),
             Post("sys/workspaces/delete",   Admin, Audit | Sudo, SysApi.Delete),
             Post("sys/workspaces/select",   Nezo,  None, SysApi.Select, 64 * KB),
+
+            Get ("sys/notifications",       Nezo,  None, NotificationCenter.ListJson),
+            Post("sys/notifications/read",  Nezo,  None, NotificationCenter.MarkSeen, 1 * KB),
+            Post("sys/clienterror",         Nezo,  None, c => c.Registry.ClientErrors.Handle(c), 16 * KB),
 
             // ---- munkaterületi, adat nélkül is
             Get ("ws/status",               Nezo,  None, Api.StatusJson),

@@ -93,7 +93,7 @@ namespace WStation.Core
             if (route.Has(RouteFlags.Sudo) && !auth.Confirmed(r)) return ApiRouter.Error(403, "Ehhez a művelethez add meg újra a jelszavadat.");
             string body = null;
             if (r.Method != "GET" && !ReadBody(r, route.MaxBody, out body)) return ApiRouter.Error(413, "A kérés túl nagy.");
-            return ApiRouter.Run(registry, route, id, r.Query, body, role);
+            return ApiRouter.Run(registry, route, id, r.Query, body, role, r.Cookie);
         }
 
         // legfeljebb max bájt: egy óriási kérés ne fogyassza el a memóriát (a bejelentett hosszban nem bízunk)

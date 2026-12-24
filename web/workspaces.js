@@ -19,7 +19,7 @@ function setWorkspaces(r) {
 }
 async function loadWorkspaces() {
   try { const r = await api('/api/sys/workspaces', { process: true }); WS = r.selected; setWorkspaces(r); }
-  catch (e) { console.error(e); }   // a lista nélkül az alap munkaterület nyílik; a hibát a betöltés (start) mutatja
+  catch (e) { logError(e); }   // a lista nélkül az alap munkaterület nyílik; a hibát a betöltés (start) mutatja
 }
 
 // ------------------------------------------------------------------ a felület kiinduló állapota
@@ -27,7 +27,7 @@ async function loadWorkspaces() {
 // munkaterület adata nem maradhat egy mezőben (és nem mentődhet az újba). A csomópontok ugyanazok: az eseményfigyelőik megmaradnak.
 const WS_SNAP = [];
 // nem a munkaterülethez tartozó részek: párbeszédablakok, a választó, a nyelvek listája, a program frissítése
-const WS_SNAP_SKIP = '#overlay, #cdlg, #modal, #toast, #wsBox, #langSel, #updateBanner, #wsNotice, #wsList, script';
+const WS_SNAP_SKIP = '#overlay, #cdlg, #modal, #toast, #wsBox, #btnBell, #langSel, #updateBanner, #wsNotice, #wsList, script';
 const wsAttrs = el => [...el.attributes].filter(a => !a.name.startsWith('data-i18n')).map(a => [a.name, a.value]);
 function wsSnapshot() {
   WS_SNAP.length = 0;
@@ -205,7 +205,7 @@ function wsStationInput(stations) {
 async function newWorkspace() {
   $('wsNew').disabled = true;
   let known = { keys: [], stations: [] };
-  try { known = await api('/api/sys/workspaces/known', { process: true }); } catch (e) { console.error(e); }   // felajánlás nélkül is használható
+  try { known = await api('/api/sys/workspaces/known', { process: true }); } catch (e) { logError(e); }   // felajánlás nélkül is használható
   finally { $('wsNew').disabled = false; }
   $('wsNew').focus();   // a letiltás elvitte a fókuszt; bezáráskor ide tér vissza
   if (WS_SWITCHING || !$('modal').classList.contains('hidden')) return;

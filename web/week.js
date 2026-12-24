@@ -190,7 +190,7 @@ function onDataLoaded() {
   if (typeof CLOUD_NOW !== 'undefined') { CLOUD_NOW = null; CLOUD_DAYS = null; CLOUD_SER = {}; }
   if (typeof RAIN !== 'undefined') RAIN = null;
   if (typeof MARKS !== 'undefined') MARKS = null;
-  if (typeof renderChanges === 'function') wsTimer(() => renderChanges().catch(e => console.error(e)), 300);
+  if (typeof renderChanges === 'function') wsTimer(() => renderChanges().catch(e => logError(e)), 300);
   if (typeof VARS_CACHE !== 'undefined') Object.keys(VARS_CACHE).forEach(k => delete VARS_CACHE[k]);
   ['eso', 'szel', 'stat', 'jelentes', 'futas'].forEach(t => { if (currentTab === t) showTab(t, false); });
   if (typeof DR !== 'undefined') { DR = null; DR_PREV = null; }

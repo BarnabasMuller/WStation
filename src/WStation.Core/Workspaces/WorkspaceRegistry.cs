@@ -58,6 +58,9 @@ namespace WStation.Core
         public const string WorkspacesDirName = "munkateruletek";
         public const string FileName = "munkateruletek.json";
         public const string DeletedPrefix = "törölt_";
+
+        /// <summary>A felület hibáinak naplója és óránkénti korlátja (4.3) – folyamatonként egy, mint a nyilvántartás.</summary>
+        public readonly ClientErrorLog ClientErrors = new ClientErrorLog();
         /// <summary>Ennyi tétlenség után ürül ki egy munkaterület a memóriából (PLAN-3.0 6.4).</summary>
         public static readonly TimeSpan IdleLimit = TimeSpan.FromMinutes(30);
 

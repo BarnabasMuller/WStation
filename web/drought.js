@@ -160,7 +160,7 @@ async function renderDrought() {
   if (typeof renderIrrigation === 'function') renderIrrigation();
   if (typeof applyDrSub === 'function') applyDrSub();
   renderDrChart();
-  renderDroughtExtras().catch(e => console.error(e));
+  renderDroughtExtras().catch(e => logError(e));
 }
 
 function renderDrChips() {

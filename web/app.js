@@ -232,6 +232,8 @@ const MONTH_ADJ = ['januári', 'februári', 'márciusi', 'áprilisi', 'májusi',
 
 // ------------------------------------------------------------------ API
 // o.process: a program egészének szóló kérés (nyelvek, frissítés, munkaterületek) – a válasza munkaterület-váltás után is érvényes
+// a szerver hibaválasza; az api jel: az üzenete kész mondat, a részletét a szerver naplózta (errors.js)
+function apiError(r, j) { return Object.assign(new Error(j.error || ('HTTP ' + r.status)), { status: r.status, api: true }); }
 async function api(path, o) {
   const ep = wsEpoch, bound = !(o && o.process), url = apiUrl(path), quiet = path === '/api/status';   // az állapot-lekérdezés folyamatos: nem várunk rá
   if (bound && !quiet) wsReads++;
@@ -247,7 +249,7 @@ async function api(path, o) {
       const loading = j.status === 'loading' || j.status === 'downloading';
       if (!loading || tries >= 3 || !(await waitLoaded())) throw new Error('Az adatok most nem olvashatók be. Várj egy kicsit, majd próbáld újra.');
     }
-    if (!r.ok && r.status !== 503) { const e = new Error(j.error || ('HTTP ' + r.status)); e.status = r.status; throw e; }
+    if (!r.ok && r.status !== 503) throw apiError(r, j);
     return j;
   } catch (e) { if (bound && ep !== wsEpoch) return NEVER(); throw e; }
   finally { if (bound && !quiet && ep === wsEpoch) wsReads--; }
@@ -274,7 +276,7 @@ let ROLE = 'admin', CAPS = new Set();
 const isAdmin = () => ROLE === 'admin';
 const can = c => CAPS.has(c);
 // amit néző is küldhet (a RouteTable-lel teszt veti össze): a saját felületbeállításai és a munkaterület-választása
-const NEZO_POST = ['/api/ui', '/api/sys/workspaces/select'];
+const NEZO_POST = ['/api/ui', '/api/sys/workspaces/select', '/api/sys/notifications/read', '/api/sys/clienterror'];
 // A módosító vezérlők a csakAdmin osztályt kapják (index.html, a kirajzolt részek), a CSS rejti el őket; a data-kepesseg a gazda képességéhez köt.
 function applyRole(info) {
   ROLE = info.szerep === 'nezo' ? 'nezo' : 'admin';
@@ -285,7 +287,7 @@ function applyRole(info) {
 function applyCaps() { document.querySelectorAll('[data-kepesseg]').forEach(e => e.classList.toggle('nincs', !can(e.dataset.kepesseg))); }
 async function loadRole() {
   try { applyRole(await api('/api/sys/info', { process: true })); }
-  catch (e) { console.error(e); }   // belépés nélkül ez is 401: a hibát a betöltés (start) mutatja
+  catch (e) { logError(e); }   // belépés nélkül ez is 401: a hibát a betöltés (start) mutatja
 }
 // nézőnél a mezők csak olvashatók (a paraméterablakok a képletek magyarázata miatt nézőként is megnyithatók)
 function lockFields(root, sel) { if (!isAdmin()) root.querySelectorAll(sel).forEach(e => { e.disabled = true; }); }
@@ -299,7 +301,7 @@ async function post(path, body, o) {
     const r = await fetch(url, { method: 'POST', cache: 'no-store', headers: { 'X-Idojaras': '1', 'Content-Type': 'application/json' }, body: data });
     const j = await r.json().catch(() => ({}));
     if (bound && ep !== wsEpoch) return NEVER();
-    if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+    if (!r.ok) throw apiError(r, j);
     if (/^\/api\/(store|drought)\//.test(path)) WS_TYPED = false;   // a bejegyzés mentve
     return j;
   } catch (e) { if (bound && ep !== wsEpoch) return NEVER(); throw e; }
@@ -425,6 +427,7 @@ async function loadAll(first) {
   TODAY = await api('/api/today');
   renderHeader(); renderToday(); renderFooter();
   if (typeof onDataLoaded === 'function') onDataLoaded();
+  loadNotifications();   // a letöltés riasztást is hozhatott
   BASE = await api('/api/series?n=2400&clean=' + (hideSuspect ? 1 : 0));
   if (chart) {
     chart.setOption({ xAxis: xAxes().map(a => ({ min: a.min, max: a.max })) });
