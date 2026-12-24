@@ -502,24 +502,40 @@ namespace WStation.Core
             WriteFile(entries);
         }
 
-        /// <summary>3.2: a nyilvántartásban szereplő munkaterületek mappái, csak olvasással (a Letöltő a közös napi kerethez); hiányzó vagy hibás nyilvántartásnál üres.</summary>
-        public static List<string> Folders(string home)
+        readonly struct ReadOnlyTag { }
+        WorkspaceRegistry(string home, ReadOnlyTag _)
         {
-            var res = new List<string>();
+            this.home = WorkspaceGuard.Norm(Path.GetFullPath(home));
+            allowAttach = true;
+            workspacesDir = Path.Combine(this.home, WorkspacesDirName);
+            filePath = Path.Combine(this.home, SystemDirName, FileName);
+        }
+
+        /// <summary>
+        /// 3.5: a munkaterületek listája csak olvasással (a Letöltőnek): nem hoz létre és nem javít semmit. <c>null</c>, ha nincs nyilvántartás
+        /// (<paramref name="err"/> is <c>null</c>), vagy ha nem olvasható / hibás.
+        /// </summary>
+        public static List<WorkspaceInfo> Peek(string home, out string err)
+        {
+            var r = new WorkspaceRegistry(home, default(ReadOnlyTag));
+            err = null;
+            if (!File.Exists(r.filePath)) return null;
             try
             {
-                string f = Path.Combine(home, SystemDirName, FileName);
-                if (!File.Exists(f)) return res;
-                var arr = Json.DeserializeObject(File.ReadAllText(f, Encoding.UTF8), 1 << 20, 20) as object[];
-                foreach (var d in (arr ?? new object[0]).OfType<Dictionary<string, object>>())
-                {
-                    object v;
-                    string m = d.TryGetValue("mappa", out v) ? v as string : null;
-                    if (!string.IsNullOrWhiteSpace(m)) res.Add(Path.GetFullPath(Path.Combine(home, m.Replace('\\', Path.DirectorySeparatorChar))));
-                }
+                var l = r.ReadFile(out err);
+                return l == null ? null : l.Select(Info).ToList();
             }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is FormatException || ex is ArgumentException || ex is InvalidOperationException) { res.Clear(); }
-            return res;
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { err = ex.Message; return null; }
+        }
+
+        /// <summary>3.5: kilépéskor a futó letöltések megszakítása; legfeljebb <paramref name="timeout"/> ideig vár, hogy a letöltött napok mentődjenek.</summary>
+        public void StopDownloads(TimeSpan timeout)
+        {
+            List<Download.UpdateJob> jobs;
+            lock (gate) jobs = slots.Values.Select(s => s.Ws.Update).Where(u => u != null).ToList();
+            foreach (var j in jobs) j.Cancel();
+            var until = DateTime.UtcNow + timeout;
+            foreach (var j in jobs) { var left = until - DateTime.UtcNow; if (left > TimeSpan.Zero) j.Wait(left); }
         }
 
         string AsideName()

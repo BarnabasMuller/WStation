@@ -50,7 +50,10 @@ namespace WStation.Core
         public long DownloadSerial;
         public int busy;
         public bool backupChecked;
-        public volatile bool cancelDownload;
+        /// <summary>3.5: a futó letöltés (Frissítés gomb), vagy <c>null</c>.</summary>
+        public volatile Download.UpdateJob Update;
+        /// <summary>Teszthez: a letöltések hálózati rétege; <c>null</c>: a valódi.</summary>
+        internal System.Net.Http.HttpMessageHandler Http;
 
         // ---- Tz (Data.cs): a helyi időzóna (Beállítások › Helyszín, megjelenito.ini Idozona; alapból Europe/Budapest)
         public TimeZoneInfo Zone = Tz.Find("Central Europe Standard Time");

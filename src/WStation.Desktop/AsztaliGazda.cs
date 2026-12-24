@@ -24,6 +24,7 @@ namespace WStation.Desktop
             Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
             Host.Desktop = new AsztaliGazda(window);
             Host.Scheduler = new WinTaskScheduling();
+            Host.Notifier = new WinNotifier();
         }
 
         public bool HasWindow { get { var win = window(); return win != null && !win.IsDisposed; } }
@@ -75,6 +76,21 @@ namespace WStation.Desktop
             var win = window();
             if (win != null && !win.IsDisposed) win.BeginInvoke((Action)(() => win.Close()));
             else ThreadPool.QueueUserWorkItem(_ => { Thread.Sleep(800); Environment.Exit(0); });
+        }
+    }
+
+    /// <summary>A riasztások Windows-értesítésként; saját szálon, hogy a letöltés ne várjon rá.</summary>
+    sealed class WinNotifier : INotifier
+    {
+        public void Notify(string title, string text)
+        {
+            var t = new Thread(() =>
+            {
+                try { WindowsErtesites.Mutat(title, text); }
+                catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex); }   // értesítés nélkül is minden működik; a riasztás a naplóban van
+            }) { IsBackground = true };
+            t.SetApartmentState(ApartmentState.STA);
+            t.Start();
         }
     }
 

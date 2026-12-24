@@ -723,10 +723,10 @@ namespace WStation.Core
         public static string Test(out int status)
         {
             status = 200;
-            string exe = DownloaderProgram.Find();
-            if (exe == null) return "{\"error\":\"Nem találom a Letöltő.exe-t.\"}";
-            try { Process.Start(DownloaderProgram.StartInfo(exe, "--teszt-ertesites")); }
-            catch (Exception ex) { return "{\"error\":\"" + ex.Message.Replace("\"", "'") + "\"}"; }
+            if (Host.Notifier == null) return "{\"error\":\"Értesítés csak az asztali programban jeleníthető meg.\"}";
+            string lang;
+            if (!Settings.ReadIni(AppState.L.DlIni).TryGetValue("Nyelv", out lang) || !Langs.Exists(lang)) lang = "hu";
+            Host.Notifier.Notify(Langs.T("WStation – próba", lang), Langs.T("Így fognak kinézni a riasztások (fagy, nyomásesés, szél, felhőszakadás, hőség).", lang));
             return "{\"ok\":true}";
         }
     }

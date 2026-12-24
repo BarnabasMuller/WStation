@@ -36,6 +36,12 @@
         string Text(ScheduleSpec s);
     }
 
+    /// <summary>A riasztások kézbesítése a felhasználónak (3.5, PLAN-3.0 8.5). Azonnal visszatér.</summary>
+    public interface INotifier
+    {
+        void Notify(string title, string text);
+    }
+
     /// <summary>A gazda által beállított megvalósítások (ideiglenes, 1.5).</summary>
     public static class Host
     {
@@ -44,5 +50,8 @@
 
         /// <summary>A Feladatütemező; <c>null</c>, ha a gépen nincs (nem Windows).</summary>
         public static ITaskScheduling? Scheduler { get; set; }
+
+        /// <summary>Az értesítések; <c>null</c>, ha a gazda nem tud értesítést mutatni.</summary>
+        public static INotifier? Notifier { get; set; }
     }
 }

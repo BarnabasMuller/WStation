@@ -8,6 +8,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using WStation.Core.Common;
+using WStation.Core.Download;
 
 namespace WStation.Core
 {
@@ -25,29 +26,28 @@ namespace WStation.Core
         public static string DownloadMessage { get { return Ctx.Current.DownloadMessage; } set { Ctx.Current.DownloadMessage = value; } }
         public static bool DownloadOk { get { return Ctx.Current.DownloadOk; } set { Ctx.Current.DownloadOk = value; } }
         static bool backupChecked { get { return Ctx.Current.backupChecked; } set { Ctx.Current.backupChecked = value; } }
-        static bool cancelDownload { get { return Ctx.Current.cancelDownload; } set { Ctx.Current.cancelDownload = value; } }
-        const int DownloadTimeoutMin = 30;   // ennél tovább nem várunk a Letöltőre (12.3)
-
         // a futó letöltés megszakítása (a Frissítés melletti „Megszakítás” gomb); a már elmentett napok megmaradnak
         public static bool CancelDownload()
         {
-            if (Status != "downloading") return false;
-            cancelDownload = true;
+            var job = Ctx.Current.Update;
+            if (Status != "downloading" || job == null) return false;
+            job.Cancel();
             return true;
         }
 
-        // download = true: előbb lefuttatja a Letöltőt (ha megvan), utána újraolvassa a CSV-ket
+        // download = true: előbb letölt (3.5: a program saját folyamatában, UpdateJob), utána újraolvassa a CSV-ket
         public static void RefreshAsync(bool download)
         {
             if (Interlocked.CompareExchange(ref Ctx.Current.busy, 1, 0) != 0) return;
-            Status = download && DownloaderProgram.Find() != null ? "downloading" : "loading";
             var ws = Ctx.Current;   // 2.1: a háttérmunka a hívó munkaterületén fut (kifejezett belépéssel, nem csak az öröklésre bízva)
+            var job = download ? new UpdateJob() : null;
+            ws.Update = job;   // a státusz előtt, hogy a „Megszakítás” már az első pillanattól működjön
+            Status = download ? "downloading" : "loading";
             ThreadPool.QueueUserWorkItem(_ =>
             {
                 using (Ctx.Enter(ws))
                 {
-                    try { if (download) RunDownloader(); }
-                    catch (Exception ex) { DownloadOk = false; DownloadMessage = "A letöltő nem indítható: " + ex.Message; Interlocked.Increment(ref Ctx.Current.DownloadSerial); }
+                    if (job != null) job.Run();
                     DoLoad();
                 }
             });
@@ -63,73 +63,6 @@ namespace WStation.Core
             catch { }
             try { Guard.AppendAllText(AppState.L.ErrorLog, Clock.Now.ToString("yyyy-MM-dd HH:mm:ss") + " " + msg + Environment.NewLine); }
             catch { }
-        }
-
-        static void RunDownloader()
-        {
-            string exe = DownloaderProgram.Find();
-            if (exe == null) return;
-            Status = "downloading";
-            Progress = "A letöltő indul...";
-            cancelDownload = false;
-            bool netError = false;
-            var psi = DownloaderProgram.StartInfo(exe, "--nowait");
-            psi.RedirectStandardOutput = true; psi.RedirectStandardError = true;
-            psi.StandardOutputEncoding = System.Text.Encoding.UTF8; psi.StandardErrorEncoding = System.Text.Encoding.UTF8;
-            using (var p = new Process { StartInfo = psi })
-            {
-                DataReceivedEventHandler onLine = (o, e) =>
-                {
-                    if (string.IsNullOrEmpty(e.Data)) return;
-                    string line = e.Data;
-                    if (line.Length > 28 && line[20] == '[') line = line.Substring(28); // időbélyeg és szint levágása
-                    if (line.Contains("hálózati hiba")) netError = true;
-                    if (!line.StartsWith("=====") && !line.StartsWith("-----")) Progress = line;
-                };
-                p.OutputDataReceived += onLine;
-                p.ErrorDataReceived += onLine;
-                p.Start();
-                p.BeginOutputReadLine();
-                p.BeginErrorReadLine();
-                // időkorláttal és megszakíthatóan (12.3); a Letöltő a CSV-t atomi cserével menti, így a leállítás nem ront el adatot
-                var sw = System.Diagnostics.Stopwatch.StartNew();
-                bool stopped = false, timedOut = false;
-                while (!p.WaitForExit(500))
-                {
-                    if (cancelDownload || sw.Elapsed.TotalMinutes > DownloadTimeoutMin)
-                    {
-                        timedOut = !cancelDownload; stopped = true;
-                        try { p.Kill(); } catch { }
-                        p.WaitForExit(10000);
-                        break;
-                    }
-                }
-                if (stopped)
-                {
-                    DownloadOk = false;
-                    DownloadMessage = timedOut ? "A letöltés fél óra alatt sem fejeződött be, ezért leállítottam. A már letöltött napok megmaradtak; a többit a következő frissítés pótolja."
-                                               : "A letöltés megszakítva. A már letöltött napok megmaradtak; a többit a következő frissítés pótolja.";
-                    cancelDownload = false;
-                    Interlocked.Increment(ref Ctx.Current.DownloadSerial);
-                    return;
-                }
-                p.WaitForExit();   // az aszinkron kimenet utolsó sorai (pl. „hálózati hiba”) is feldolgozódjanak
-                int code = p.ExitCode;
-                DownloadOk = code == 0 && !netError;
-                if (code == 6) netError = true;   // a Letöltő 2.2-től kilépési kóddal jelzi a hálózati hibát
-                switch (code)
-                {
-                    case 0: DownloadMessage = netError ? "A letöltés részben sikerült: hálózati hiba történt (van internet?)." : "Letöltés kész."; break;
-                    case 6: DownloadMessage = "A letöltés részben sikerült: hálózati hiba történt (van internet?)."; break;
-                    case 1: DownloadMessage = "A letöltőnek hiányzik az API kulcs vagy az állomás azonosítója. Indítsd el egyszer a Letöltő.exe-t dupla kattintással, és add meg őket."; break;
-                    case 2: DownloadMessage = "Az API kulcs érvénytelen vagy lejárt. Ellenőrizd: appdata_letöltő\\beallitasok.ini"; break;
-                    case 3: DownloadMessage = "Az adatfájl zárolva volt (nyitva van Excelben?), nem minden új adat mentődött."; break;
-                    case 4: DownloadMessage = "A letöltő épp fut (pl. ütemezett feladatként). Próbáld újra kicsit később."; break;
-                    case 5: DownloadMessage = "A letöltőnek nincs írási joga a mappához."; break;
-                    default: DownloadMessage = "A letöltés hibával ért véget (kód " + code + "). Részletek: appdata_letöltő\\lekerdezes_naplo.log"; break;
-                }
-            }
-            Interlocked.Increment(ref Ctx.Current.DownloadSerial);
         }
 
         static void DoLoad()
@@ -247,12 +180,10 @@ namespace WStation.Core
                 case "cloud/metar":
                     if (method == "POST")
                     {
-                        // „Letöltés most”: a Letöltő csak a METAR-t kéri le (rövid időkorláttal; a fő letöltéshez nem nyúl)
-                        string exe = DownloaderProgram.Find();
-                        if (exe == null) return "{\"error\":\"Nem találom a Letöltőt a programmappában.\"}";
-                        var p = Process.Start(DownloaderProgram.StartInfo(exe, "--metar", "--nowait"));
-                        if (!p.WaitForExit(40000)) { try { p.Kill(); } catch { } return "{\"error\":\"A METAR-letöltés nem fejeződött be 40 másodperc alatt.\"}"; }
-                        if (p.ExitCode != 0) return "{\"error\":\"A METAR nem érhető el (nincs internet, vagy hibás a repülőtér kódja). Részletek: appdata_letöltő\\\\lekerdezes_naplo.log\"}";
+                        // „Letöltés most”: csak a METAR-t kéri le (rövid időkorláttal; a fő letöltéshez nem nyúl)
+                        var r = UpdateJob.Metar(TimeSpan.FromSeconds(40));
+                        if (r.Cancelled) return "{\"error\":\"A METAR-letöltés nem fejeződött be 40 másodperc alatt.\"}";
+                        if (r.Code != 0) return "{\"error\":\"A METAR nem érhető el (nincs internet, vagy hibás a repülőtér kódja). Részletek: appdata_letöltő\\\\lekerdezes_naplo.log\"}";
                     }
                     return Cloud.MetarJson(ds, AppState.S, AppState.L);
                 case "hourly": return Analysis.HourlyJson(ds, q["metric"] ?? "temp", q["ranges"]);
@@ -325,27 +256,15 @@ namespace WStation.Core
             return w.End().ToString();
         }
 
-        // biztonsági mentés: állapot, beállítás, „Mentés most” (a mentést a Letöltő --mentes módban készíti)
+        // biztonsági mentés: állapot, beállítás, „Mentés most” (3.5: a program maga készíti)
         static string BackupJson(string method, string body, out int status)
         {
             status = 200;
             string dir = Path.Combine(AppState.L.DlApp, "mentesek");
             if (method == "POST")
             {
-                string exe = DownloaderProgram.Find();
-                if (exe == null) return "{\"error\":\"Nem találom a Letöltő.exe-t.\"}";
-                // nagy adatállománynál a tömörítés percekig tarthat: legfeljebb 10 percet várunk (2.2.7.2)
-                using (var p = Process.Start(DownloaderProgram.StartInfo(exe, "--mentes", "--most")))
-                {
-                    if (p == null) return "{\"error\":\"A Letöltő nem indítható.\"}";
-                    if (!p.WaitForExit(600000))
-                    {
-                        try { p.Kill(); } catch { }
-                        ChangeLog.Add("Biztonsági mentés", "kézi mentés", null, "időtúllépés", null);
-                        return "{\"error\":\"A mentés 10 perc alatt sem készült el.\"}";
-                    }
-                    ChangeLog.Add("Biztonsági mentés", "kézi mentés", null, p.ExitCode == 0 ? "elkészült" : "hiba (" + p.ExitCode + ")", null);
-                }
+                var r = UpdateJob.Backup(true);
+                ChangeLog.Add("Biztonsági mentés", "kézi mentés", null, r.Code == 0 ? "elkészült" : "hiba (" + r.Code + ")", null);
             }
             var zips = Directory.Exists(dir) ? new DirectoryInfo(dir).GetFiles("mentes_*.zip").OrderByDescending(f => f.LastWriteTimeUtc).ToList() : new List<FileInfo>();
             var ini = Settings.ReadIni(AppState.L.DlIni);
@@ -367,10 +286,8 @@ namespace WStation.Core
                 int st;
                 var j = (Dictionary<string, object>)Json.DeserializeObject(BackupJson("GET", null, out st));
                 if (!(j["due"] is bool) || !(bool)j["due"]) return;
-                string exe = DownloaderProgram.Find();
-                if (exe == null) return;
-                Process.Start(DownloaderProgram.StartInfo(exe, "--mentes"));
                 AppState.Log("Esedékes biztonsági mentés elindítva (induláskor).");
+                UpdateJob.Backup(false);
             }
             catch (Exception ex) { AppState.Log("Az induláskori mentés-ellenőrzés nem sikerült: " + ex.Message); }
         }
@@ -397,7 +314,7 @@ namespace WStation.Core
             var w = new JW().Obj()
                 .P("status", AppState.Status).P("message", AppState.Message).P("progress", AppState.Progress)
                 .P("dir", AppState.L.Base).P("dataDir", AppState.L.Data).P("hasData", AppState.Data != null).P("version", Version)
-                .P("hasDownloader", DownloaderProgram.Find() != null).P("downloadSerial", Interlocked.Read(ref Ctx.Current.DownloadSerial))
+                .P("hasDownloader", true).P("downloadSerial", Interlocked.Read(ref Ctx.Current.DownloadSerial))
                 .P("downloadMessage", AppState.DownloadMessage).P("downloadOk", AppState.DownloadOk);
             return w.End().ToString();
         }
