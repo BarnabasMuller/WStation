@@ -364,14 +364,14 @@ namespace WStation.Core
                 var n2 = JsonStore.Clean("futas", (object[])Json.DeserializeObject("[{\"id\":1,\"t\":1792000000000,\"who\":\"A\",\"intensity\":5},{\"id\":2,\"t\":1792000000000,\"intensity\":\"<b>\"},{\"who\":\"C\"}]"), out drop2);
                 Ok(n1.Count == 1 && drop1 == 3 && n2.Count == 1 && drop2 == 2, "Napló / futásnapló: hibás tételek kiszűrve (2.2.7.1)", "napló " + n1.Count + "/" + (n1.Count + drop1) + ", futás " + n2.Count + "/" + (n2.Count + drop2));
 
-                Ok(BackupTools.Target(Layout.AppName + "/presetek/x.exe") == null && BackupTools.Target(Layout.AppName + "/presetek/talaj__a.json") != null
-                   && BackupTools.Target("data/../x.csv") == null && BackupTools.Target("data/idojaras_adatok.csv") != null && BackupTools.Target("x.exe") == null,
+                Ok(BackupService.Target(Layout.AppName + "/presetek/x.exe") == null && BackupService.Target(Layout.AppName + "/presetek/talaj__a.json") != null
+                   && BackupService.Target("data/../x.csv") == null && BackupService.Target("data/idojaras_adatok.csv") != null && BackupService.Target("x.exe") == null,
                    "Visszaállítás: csak engedélyezett fájlok (presetek közé csak .json) (2.2.7.1)");
 
                 string cur = Path.Combine(tmp, "jelenlegi.ini"), bak = Path.Combine(tmp, "mentesbol.ini");
                 File.WriteAllLines(cur, new[] { "ApiKey=JELENLEGI", "StationId=ALLOMAS1", "MentesNaponta=7" });
                 File.WriteAllLines(bak, new[] { "ApiKey=REGI", "StationId=ALLOMAS2", "ApiBaseUrl=http://pelda.invalid", "MentesNaponta=3" });
-                BackupTools.KeepSecrets(bak, cur);
+                BackupService.KeepSecrets(bak, cur);
                 var kept = Settings.ReadIni(bak); string v1, v2, v3, v4;
                 kept.TryGetValue("ApiKey", out v1); kept.TryGetValue("StationId", out v2); kept.TryGetValue("ApiBaseUrl", out v3); kept.TryGetValue("MentesNaponta", out v4);
                 Ok(v1 == "JELENLEGI" && v2 == "ALLOMAS1" && v3 == null && v4 == "3", "Visszaállítás: a mostani API-kulcs és állomás marad, idegen ApiBaseUrl nem jön át (2.2.7.1)", v1 + " / " + v2 + " / " + (v3 ?? "–") + " / " + v4);

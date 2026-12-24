@@ -100,7 +100,6 @@ namespace WStation.Desktop
         public int[] Choices => Utemezes.Choices;
         public ScheduleSpec QuerySpec() => Utemezes.QuerySpec();
         public bool SetSpec(string exePath, ScheduleSpec s, out string message) => Utemezes.SetSpec(exePath, s, out message);
-        public bool Pause(bool pause) => Utemezes.Pause(pause);
         public string Text(ScheduleSpec s) => Utemezes.Text(s);
     }
 }

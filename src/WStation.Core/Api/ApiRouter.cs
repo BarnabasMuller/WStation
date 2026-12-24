@@ -78,9 +78,9 @@ namespace WStation.Core
 
         static ApiResponse Workspace(string rest, NameValueCollection q, string method, string body)
         {
-            var latestZip = rest == "backup/latest.zip" ? BackupTools.Latest() : null;
+            var latestZip = rest == "backup/latest.zip" ? BackupService.Latest() : null;
             if (latestZip != null)   // böngészős módban a legutóbbi mentés letöltésként
-                return new ApiResponse { Body = File.ReadAllBytes(latestZip.FullName), Type = "application/zip", FileName = latestZip.Name };
+                return new ApiResponse { Body = BackupService.CopyBytes(latestZip, q["full"] == "1"), Type = "application/zip", FileName = BackupService.CopyName(latestZip, q["full"] == "1") };
             if (rest == "export.csv")   // böngészős módban letöltésként adjuk
                 return new ApiResponse
                 {

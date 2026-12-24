@@ -32,7 +32,6 @@
         int[] Choices { get; }
         ScheduleSpec QuerySpec();
         bool SetSpec(string exePath, ScheduleSpec s, out string message);
-        bool Pause(bool pause);
         string Text(ScheduleSpec s);
     }
 

@@ -228,14 +228,18 @@ $('bkSave').addEventListener('click', async () => {
   } catch (e) { $('bkMsg').className = 'msg err'; $('bkMsg').textContent = e.message; }
 });
 // másolat a felhasználó által választott helyre, és visszaállítás egy zipből (13.2)
-$('bkCopy').addEventListener('click', async () => {
-  const m = $('bkMsg'); m.className = 'msg'; m.textContent = '';
+async function copyBackup(full) {
+  const m = $('bkMsg'), q = full ? '?full=1' : ''; m.className = 'msg'; m.textContent = '';
   try {
-    const r = await post('/api/backup/copy');
-    if (r.download) { downloadFrom('/api/backup/latest.zip'); m.className = 'msg ok'; m.textContent = 'A böngésző letölti a legutóbbi mentést.'; }
+    const r = await post('/api/backup/copy' + q);
+    if (r.download) { downloadFrom('/api/backup/latest.zip' + q); m.className = 'msg ok'; m.textContent = 'A böngésző letölti a legutóbbi mentést.'; }
     else if (r.saved) { m.className = 'msg ok'; m.textContent = '✔ Másolat elmentve: ' + r.path; }
     else if (r.error) { m.className = 'msg err'; m.textContent = '⚠ ' + r.error; }
   } catch (e) { m.className = 'msg err'; m.textContent = '⚠ ' + e.message; }
+}
+$('bkCopy').addEventListener('click', () => copyBackup(false));
+$('bkCopyFull').addEventListener('click', async () => {
+  if (await askConfirm('A teljes másolatban benne van az API-kulcsod.', { sub: 'Aki megkapja a fájlt, a te kulcsoddal tölthet le. Csak magadnak készítsd, és ne tedd nyilvános helyre.', ok: 'Teljes másolat készítése', cancel: 'Mégse' })) copyBackup(true);
 });
 $('bkRestore').addEventListener('click', async () => {
   if (!(await askConfirm('Visszaállítasz egy korábbi biztonsági mentést?', { sub: 'A mérések és a beállítások a mentés állapotára cserélődnek. Előtte a mostani állapotról is készül egy mentés, így ez visszavonható.', ok: 'Mentés kiválasztása…', cancel: 'Mégse' }))) return;
@@ -247,13 +251,14 @@ $('bkRestore').addEventListener('click', async () => {
     m.className = 'msg ok'; m.textContent = tf('✔ Visszaállítva: {file} ({n} fájl). Újraolvasás…', { file: r.file, n: r.restored });
     if (typeof waitReload === 'function') await waitReload();
     m.textContent = tf('✔ Visszaállítva: {file} ({n} fájl).', { file: r.file, n: r.restored });
+    if (r.noKey) { m.className = 'msg err'; m.textContent += ' ' + tf('A mentésben nincs API-kulcs, és itt sincs megadva. Írd be az appdata_letöltő\\beallitasok.ini fájlba, különben nem lesz letöltés.'); }
     loadBackup();
   } catch (e) { m.className = 'msg err'; m.textContent = '⚠ ' + e.message; }
 });
 $('bkNow').addEventListener('click', async () => {
   $('bkMsg').className = 'msg'; $('bkMsg').textContent = 'Mentés készül…';
   $('bkNow').disabled = true;
-  try { const b = await post('/api/backup'); renderBackup(b); $('bkMsg').className = 'msg ok'; $('bkMsg').textContent = 'Kész: ' + (b.last || ''); }
+  try { const b = await post('/api/backup'); if (b.error) throw new Error(b.error); renderBackup(b); $('bkMsg').className = 'msg ok'; $('bkMsg').textContent = 'Kész: ' + (b.last || ''); }
   catch (e) { $('bkMsg').className = 'msg err'; $('bkMsg').textContent = e.message; }
   finally { $('bkNow').disabled = false; }
 });

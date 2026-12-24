@@ -26,7 +26,7 @@ namespace WStation.Core
 
         public static Layout For(string baseDir)
         {
-            var l = new Layout { Base = baseDir.TrimEnd('\\') };
+            var l = new Layout { Base = Path.TrimEndingDirectorySeparator(baseDir) };
             l.Data = Path.Combine(l.Base, DataName);
             l.App = Path.Combine(l.Base, AppName);
             l.Cache = Path.Combine(l.App, "cache");
