@@ -1243,6 +1243,29 @@ szövegétől, ez a rész a mérvadó)
 | 4.2 | Képességek és szerep a felületen | `/api/sys/info`, `csakAdmin`, képességfüggő megjelenítés; a platformfüggő gombok képesség mögé. | Tesztkapcsolóval néző szerepben a felület egyetlen módosító hívást sem indít (böngészős teszt). | 12. |
 | 4.3 | Hibakezelő és értesítési lista | `errors.js`, `/api/sys/clienterror`, `NotificationCenter`, harang a fejlécben. | Szándékos JS-hiba üzenetet ad és a naplóba kerül; óránkénti korlát működik. | 7.6, 8.5, 12. |
 
+**Megjegyzések az S4-hez** (a tervező döntései, 2026-12-24 – a mai útválasztó és felület kódja alapján; ahol eltér a 8.5, 10.4, 12. és az A. függelék
+szövegétől, ez a rész a mérvadó)
+- **Sorrend:** 4.1 → 4.2 → 4.3, egymás után. Az S4 végén a program kívülről ugyanaz, mint előtte: helyi módban a szerep mindig `admin`.
+
+*Útvonaltábla (4.1)*
+- Egy tábla van (`RouteTable`), benne a munkaterületi (`ws/…`) és a rendszerszintű (`sys/…`) sorok. Az ismeretlen munkaterületi cím betöltött adat
+  nélkül is 404 (eddig 503 volt).
+- A kérés ellenőrzése (belépés, saját fejléc, `Origin`, szerep, jelzők, méretkorlát) a magban van (`ApiGate`), nem a kiszolgálóban, így az S5 Kestrel-előtéte
+  ugyanazt használja. A gépnév-ellenőrzés és a statikus fájlok az előtétnél maradnak. `IApiFront` felület csak az S5-ben készül, amikor két előtét lesz.
+- Az `Audit` és a `Slow` jelző itt még csak adat (a napló az 5.6-é). A `Sudo` az `IAuth`-ot kérdezi; helyi módban mindig teljesül.
+- Helyi módban a nyilvános címek (`sys/info`, `sys/langs`) is az indításkori azonosítót kérik: nincs belépőoldal, amelyiknek kellenének.
+- A néző saját beállításfájlja `felulet_nezo.json`. A néző a munkaterület-választást is ide menti, ezért a `sys/workspaces/select` nézőként is hívható.
+- A néző `ws/status` és `ws/meta` válaszából kimarad a mappa útvonala.
+- A nem várt hiba részlete a hibanaplóba megy azonosítóval; a válaszban csak érthető mondat és az azonosító van.
+- `sys/open` helyett `ws/open` marad: a munkaterület mappáit nyitja.
+
+*Szerep a felületen (4.2)*
+- A `--szerep nezo` parancssori kapcsoló a helyi programot néző szerepben indítja (csak szűkít; próbához és bemutatóhoz).
+- A szerep elrejtése egy helyen: a `csakAdmin` jelű elemek a lap gyökerén lévő osztálytól tűnnek el, és a `post()` nézőként a nem engedélyezett hívást el sem küldi.
+
+*Hibakezelő és értesítések (4.3)*
+- A Windows-értesítés marad; mellé minden riasztás a munkaterület `ertesitesek.json` fájljába is bekerül (az utolsó 200), a Letöltő.exe-ből is.
+
 ### S5 – szerver gazda
 | # | Csomag | Tartalom | Elfogadás | Olvasmány |
 |---|---|---|---|---|
