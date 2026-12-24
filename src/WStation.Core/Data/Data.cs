@@ -271,6 +271,9 @@ namespace WStation.Core
                 var fi = new FileInfo(f);
                 return new ObservationCache.Source { Name = fi.Name, Length = fi.Length, Ticks = fi.LastWriteTimeUtc.Ticks };
             }).ToList();
+            // 3.4b: a letöltő fájljának nemzedéke, ha az index pontosan erre az állapotra (hossz, idő) vonatkozik
+            var main = manifest.FirstOrDefault(m => m.Name.Equals(ObservationCsv.MainFile, StringComparison.OrdinalIgnoreCase));
+            if (main != null) main.Generation = DataIndex.Load(L.DlApp).GenerationOf(main.Name, main.Length, main.Ticks);
             ds.Files = manifest.Select(m => m.Name).ToList();
 
             // azonos időpontnál az újabb fájl nyer: rang = a fájl helye módosítási idő szerint
@@ -279,15 +282,15 @@ namespace WStation.Core
 
             string cacheDir = L.Cache;
             string cachePath = Path.Combine(cacheDir, "meresek.bin");
-            ObservationTable table;
-            try { using (var cache = ObservationCache.Open(cachePath)) table = ReadRows(ds, s, dir, manifest, rank, cache, progress); }
+            ObservationTable table; bool write;
+            try { using (var cache = ObservationCache.Open(cachePath)) table = ReadRows(ds, s, dir, manifest, cache, progress, out write); }
             catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException)
             {
                 ds.Warnings.Add("A cache sérült, újraépítem (" + ex.Message + ").");
-                table = ReadRows(ds, s, dir, manifest, rank, null, progress);
+                table = ReadRows(ds, s, dir, manifest, null, progress, out write);
             }
 
-            if (!ds.FromCache)
+            if (write)
             {
                 try
                 {
@@ -298,7 +301,8 @@ namespace WStation.Core
             }
             int cachedRows = ds.NewRows;
             ds.DuplicateRows = table.MoveTo(ds, i => rank[manifest[i].Name]);
-            ds.NewRows = ds.FromCache ? 0 : Math.Max(0, ds.N - cachedRows);
+            ds.NewRows = Math.Max(0, ds.N - cachedRows);
+            if (!write) SaveSeen(cachePath, ds.N);
 
             if (progress != null) progress("Feldolgozás...");
             Process(ds, s);
@@ -313,7 +317,12 @@ namespace WStation.Core
         /// maradnak meg (így egy CSV-ből kitörölt sor onnan is eltűnik); ha fájl tűnt el, teljes újraépítés. A gyorsítótár hibája kivétel, még
         /// azelőtt, hogy az adathalmaz változna. A <c>ds.NewRows</c>-ban átmenetileg a gyorsítótár egyedi időpontjainak száma van.
         /// </summary>
-        static ObservationTable ReadRows(Dataset ds, Settings s, string dir, List<ObservationCache.Source> manifest, Dictionary<string, int> rank, ObservationCache cache, Action<string> progress)
+        /// <remarks>
+        /// 3.4b: ha a letöltő fájljához csak hozzáfűztek (azonos nemzedék), a gyorsítótár sorai maradnak, és csak az új rész olvasódik be.
+        /// <paramref name="write"/>: hamis, ha a gyorsítótárat nem kell (változatlan) vagy nem érdemes (csak rövid új rész volt; a következő betöltés
+        /// ugyanonnan folytatja) újraírni.
+        /// </remarks>
+        static ObservationTable ReadRows(Dataset ds, Settings s, string dir, List<ObservationCache.Source> manifest, ObservationCache cache, Action<string> progress, out bool write)
         {
             string want = s.StationId;
             if (cache != null && want.Length > 0 && !string.Equals(cache.Station, want, StringComparison.OrdinalIgnoreCase)) cache = null;
@@ -321,14 +330,34 @@ namespace WStation.Core
             Func<ObservationCache.Source, int> same = c => { int i = now(c); return i >= 0 && manifest[i].Length == c.Length && manifest[i].Ticks == c.Ticks ? i : -1; };
 
             var table = new ObservationTable();
+            Func<ObservationCache.Source, int> appended = c =>
+            {
+                int i = now(c);
+                return i >= 0 && c.Generation != Guid.Empty && c.Generation == manifest[i].Generation && c.Done > 0 && c.Done <= manifest[i].Length ? i : -1;
+            };
             var kept = new HashSet<int>();
-            int cachedUniq = cache == null ? 0 : Unique(cache.T);
+            var tail = new Dictionary<int, long>();   // fájl → innen folytatjuk
+            int cachedUniq = cache == null ? 0 : LoadSeen(cache.Path) ?? Unique(cache.T);
+            bool stamp = false;   // a gyorsítótárban még nincs nemzedék, most már ismert: egyszer kiírjuk
             bool incremental = cache != null && cache.Manifest.All(c => now(c) >= 0);
             if (incremental)
             {
-                table.Reserve(cache.CountOf(i => same(cache.Manifest[i]) >= 0) + NewLines(dir, manifest.Where((m, i) => cache.Manifest.All(c => same(c) != i)), m => 0));
-                cache.ReadInto(table, i => same(cache.Manifest[i]));
-                foreach (var c in cache.Manifest) if (same(c) >= 0) kept.Add(same(c));
+                var to = cache.Manifest.Select(c => same(c) >= 0 ? same(c) : appended(c)).ToArray();   // régi fájlindex → új; −1: újraolvassuk
+                Func<ObservationCache.Source, long> start = m => cache.Manifest.Where((c, i) => to[i] >= 0 && manifest[to[i]] == m).Select(c => c.Done).FirstOrDefault();
+                table.Reserve(cache.CountOf(i => to[i] >= 0) + NewLines(dir, manifest.Where((m, i) => cache.Manifest.All(c => same(c) != i)), start));
+                cache.ReadInto(table, i => to[i]);
+                foreach (var c in cache.Manifest)
+                {
+                    int k = same(c);
+                    if (k >= 0)
+                    {
+                        kept.Add(k); manifest[k].Done = c.Done;
+                        if (manifest[k].Generation == Guid.Empty) manifest[k].Generation = c.Generation;
+                        else if (manifest[k].Generation != c.Generation) stamp = true;
+                    }
+                    else if ((k = appended(c)) >= 0) tail[k] = c.Done;
+                }
+                if (tail.Count > 0) { ds.Lat = cache.Lat; ds.Lon = cache.Lon; }
             }
             else table.Reserve(NewLines(dir, manifest, m => 0));
             ds.NewRows = cachedUniq;
@@ -340,7 +369,9 @@ namespace WStation.Core
                 foreach (var m in manifest.Where((m, i) => !kept.Contains(i)).OrderBy(x => x.Ticks))
                 {
                     if (progress != null) progress("Beolvasás: " + m.Name);
-                    ParseObsFile(Path.Combine(dir, m.Name), manifest.IndexOf(m), table, ds);
+                    int k = manifest.IndexOf(m); long start;
+                    tail.TryGetValue(k, out start);
+                    ParseObsFile(Path.Combine(dir, m.Name), k, m, start, table, ds);
                 }
                 ds.ParsedRows = table.N - from;
 
@@ -359,9 +390,32 @@ namespace WStation.Core
                 if (table.N == 0 && ds.ParsedRows > 0)
                     ds.Warnings.Add("A beallitasok.ini állomása (" + station + ") nem szerepel a CSV-kben.");
             }
+            bool smallTail = tail.Count > 0 && tail.Count + kept.Count == manifest.Count && ds.ParsedRows < SmallTailRows && manifest.All(m => m.Done > 0 || !m.Name.Equals(ObservationCsv.MainFile, StringComparison.OrdinalIgnoreCase));
+            write = stamp || !ds.FromCache && !smallTail;
             if (incremental && double.IsNaN(ds.Lat)) { ds.Lat = cache.Lat; ds.Lon = cache.Lon; }
             ds.Station = station ?? "";
             return table;
+        }
+
+        const int SmallTailRows = 2000;   // kb. egy hét: ennyit gyorsabb újraolvasni, mint óránként újraírni a teljes gyorsítótárat
+
+        // A legutóbbi betöltés méréseinek száma, ha a gyorsítótár közben nem íródott újra (az „N új mérés” felirathoz); a gyorsítótár idejéhez kötve.
+        static string SeenPath(string cachePath) { return Path.Combine(Path.GetDirectoryName(cachePath), "utolso_betoltes.txt"); }
+        static int? LoadSeen(string cachePath)
+        {
+            try
+            {
+                string f = SeenPath(cachePath); int n;
+                if (!File.Exists(f)) return null;
+                var p = File.ReadAllText(f).Split(' ');
+                return p.Length == 2 && p[0] == File.GetLastWriteTimeUtc(cachePath).Ticks.ToString(Inv) && int.TryParse(p[1], NumberStyles.None, Inv, out n) ? n : null;
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { return null; }
+        }
+        static void SaveSeen(string cachePath, int n)
+        {
+            try { Guard.WriteAllText(SeenPath(cachePath), File.GetLastWriteTimeUtc(cachePath).Ticks.ToString(Inv) + " " + n.ToString(Inv), new UTF8Encoding(false)); }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { }   // csak egy felirat száma múlik rajta
         }
 
         // a beolvasandó sorok száma: a fejléc nélkül, ha az elejétől olvassuk
@@ -423,14 +477,15 @@ namespace WStation.Core
             }
         }
 
-        static void ParseObsFile(string path, int source, ObservationTable table, Dataset ds)
+        static void ParseObsFile(string path, int source, ObservationCache.Source m, long start, ObservationTable table, Dataset ds)
         {
             int from = table.N;
             var csv = new ObservationCsv(table, source);
-            try { csv.Read(path); }
+            try { csv.Read(path, start, m.Length); m.Done = csv.Done; }
             catch (Exception ex)
             {
                 table.N = from;   // félig olvasott fájlból semmi
+                m.Length = -1; m.Generation = Guid.Empty;   // legközelebb elölről
                 ds.Warnings.Add(Path.GetFileName(path) + " nem olvasható: " + ex.Message);
                 return;
             }

@@ -97,6 +97,13 @@ namespace WStation.Core
             return entries.TryGetValue(Path.GetFileName(csvPath), out e) && e.Matches(csvPath) ? e : null;
         }
 
+        /// <summary>A fájl nemzedéke, ha a bejegyzés pontosan erre a hosszra és időre vonatkozik; különben üres.</summary>
+        public Guid GenerationOf(string name, long length, long ticks)
+        {
+            Entry e;
+            return entries.TryGetValue(name, out e) && e.Length == length && e.Ticks == ticks ? e.Generation : Guid.Empty;
+        }
+
         /// <summary>A fájl hossza a mi utolsó írásunk után (akkor is, ha a fájl azóta változott); -1, ha nem ismert.</summary>
         public long LastLength(string csvPath)
         {

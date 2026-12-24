@@ -110,10 +110,18 @@ namespace WStation.Core
     /// <summary>A beolvasott mérések gyorsítótára (<c>cache\meresek.bin</c>), oszloponként. Bármikor törölhető.</summary>
     sealed class ObservationCache : IDisposable
     {
-        public sealed class Source { public string Name; public long Length, Ticks; }
+        public sealed class Source
+        {
+            public string Name; public long Length, Ticks;
+            /// <summary>3.4b: a fájl nemzedéke az adatindexből (<see cref="DataIndex.Entry.Generation"/>); üres, ha az index beolvasáskor nem egyezett a fájllal.</summary>
+            public Guid Generation;
+            /// <summary>Eddig van feldolgozva (az utolsó beolvasott sorvég utáni hely).</summary>
+            public long Done;
+        }
 
-        const int Magic = 0x4A4F4449, Version = 5;   // 5: oszlopos betöltés (3.4a), a sorok a beolvasás sorrendjében
+        const int Magic = 0x4A4F4449, Version = 6;   // 5: oszlopos betöltés (3.4a), a sorok a beolvasás sorrendjében; 6: nemzedék és feldolgozott hossz (3.4b)
         FileStream fs; long body;
+        public string Path;
         public List<Source> Manifest; public string Station; public double Lat, Lon;
         public int N; public long[] T; short[] src;
 
@@ -121,7 +129,7 @@ namespace WStation.Core
         public static ObservationCache Open(string path)
         {
             if (!File.Exists(path)) return null;
-            var c = new ObservationCache { fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16) };
+            var c = new ObservationCache { Path = path, fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16) };
             bool ok = false;
             try
             {
@@ -131,7 +139,7 @@ namespace WStation.Core
                 int mc = br.ReadInt32();
                 if (mc < 0 || mc > short.MaxValue) throw new InvalidDataException("hibás fájllista");
                 c.Manifest = new List<Source>();
-                for (int i = 0; i < mc; i++) c.Manifest.Add(new Source { Name = br.ReadString(), Length = br.ReadInt64(), Ticks = br.ReadInt64() });
+                for (int i = 0; i < mc; i++) c.Manifest.Add(new Source { Name = br.ReadString(), Length = br.ReadInt64(), Ticks = br.ReadInt64(), Generation = new Guid(br.ReadBytes(16)), Done = br.ReadInt64() });
                 c.N = br.ReadInt32();
                 if (br.ReadInt32() != Col.Count) return null;
                 if (c.N < 0 || c.fs.Length - c.fs.Position != (long)c.N * (8 + 2 + 1 + 4 * Col.Count)) throw new InvalidDataException("a fájl hossza nem stimmel");
@@ -142,7 +150,7 @@ namespace WStation.Core
                 ok = true;
                 return c;
             }
-            catch (FormatException ex) { throw new InvalidDataException(ex.Message, ex); }   // sérült szöveghossz
+            catch (Exception ex) when (ex is FormatException || ex is ArgumentException) { throw new InvalidDataException(ex.Message, ex); }   // sérült szöveghossz
             finally { if (!ok) c.Dispose(); }
         }
 
@@ -190,7 +198,7 @@ namespace WStation.Core
                 bw.Write(Magic); bw.Write(Version);
                 bw.Write(station ?? ""); bw.Write(lat); bw.Write(lon);
                 bw.Write(manifest.Count);
-                foreach (var m in manifest) { bw.Write(m.Name); bw.Write(m.Length); bw.Write(m.Ticks); }
+                foreach (var m in manifest) { bw.Write(m.Name); bw.Write(m.Length); bw.Write(m.Ticks); bw.Write(m.Generation.ToByteArray()); bw.Write(m.Done); }
                 bw.Write(t.N); bw.Write(Col.Count);
                 bw.Flush();
                 Put(f, t.T, t.N); Put(f, t.Src, t.N); Put(f, t.Qc, t.N);
@@ -219,18 +227,27 @@ namespace WStation.Core
 
         public ObservationCsv(ObservationTable table, int source) { t = table; src = (short)source; }
 
-        public void Read(string path)
+        /// <summary>Az utolsó feldolgozott sorvég utáni hely; 0, ha a fájl nem olvasható tovább innen (pl. UTF-16).</summary>
+        public long Done;
+
+        /// <param name="from">0: elejétől; különben egy korábbi <see cref="Done"/>, innen folytatja.</param>
+        /// <param name="to">Eddig olvas (a fájl hossza a listázáskor): amit közben fűznek hozzá, a következő betöltésé.</param>
+        public void Read(string path, long from, long to)
         {
             using (var fs = OpenShared(path))
             using (var utf8 = Utf16ToUtf8(fs))
             {
-                var lr = new ObservationStore.LineReader(utf8 ?? (Stream)fs, 0);
+                if (utf8 != null) { from = 0; to = long.MaxValue; }
+                var lr = new ObservationStore.LineReader(utf8 ?? (Stream)fs, 0, to);
                 if (!lr.Next() || !lr.Terminated) return;
                 Header(Encoding.UTF8.GetString(lr.Line).TrimStart('\uFEFF').TrimEnd('\r'));
                 bool skipOpenEnd = Path.GetFileName(path).Equals(MainFile, StringComparison.OrdinalIgnoreCase);
+                if (utf8 == null) Done = Math.Max(from, lr.End);
+                if (from > 0) lr = new ObservationStore.LineReader(fs, from, to);
                 while (lr.Next())
                 {
                     if (!lr.Terminated && skipOpenEnd) continue;
+                    if (utf8 == null && lr.Terminated) Done = lr.End;
                     var line = lr.Line;
                     while (line.Length > 0 && line[line.Length - 1] == 13) line = line.Slice(0, line.Length - 1);
                     if (line.Length == 0) continue;
