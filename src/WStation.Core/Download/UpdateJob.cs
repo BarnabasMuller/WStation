@@ -83,6 +83,6 @@ namespace WStation.Core.Download
         }
 
         /// <summary>Biztonsági mentés; <paramref name="force"/>: akkor is, ha még nem esedékes.</summary>
-        public static DownloadResult Backup(bool force) { return Engine(Ctx.Current, new DownloadOptions(), default).BackupOnly(force); }
+        public static DownloadResult Backup(bool force) { return Engine(Ctx.Current, new DownloadOptions { LockTimeout = TimeSpan.FromSeconds(5) }, default).BackupOnly(force); }
     }
 }

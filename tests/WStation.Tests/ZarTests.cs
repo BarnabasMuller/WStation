@@ -206,9 +206,9 @@ namespace WStation.Tests
             {
                 foreach (var rossz in new[] { "../x.csv", "data/../../x.csv", "data/..\\x.csv", "/data/x.csv", "C:/data/x.csv", "data/C:x.csv", "masik/x.csv", "data/x.exe",
                     Layout.DlAppName + "/../../x.ini", Layout.AppName + "/presetek/../../../x.json" })
-                    Assert.Null(BackupTools.Target(rossz));
-                Assert.Equal(Path.GetFullPath(Path.Combine(L.Data, "a.csv")), BackupTools.Target("data/a.csv"));
-                Assert.Equal(Path.GetFullPath(L.DlIni), BackupTools.Target(Layout.DlAppName + "/beallitasok.ini"));   // ezen múlik, hogy a helyi kulcs marad
+                    Assert.Null(BackupService.Target(rossz));
+                Assert.Equal(Path.GetFullPath(Path.Combine(L.Data, "a.csv")), BackupService.Target("data/a.csv"));
+                Assert.Equal(Path.GetFullPath(L.DlIni), BackupService.Target(Layout.DlAppName + "/beallitasok.ini"));   // ezen múlik, hogy a helyi kulcs marad
             }
         }
 

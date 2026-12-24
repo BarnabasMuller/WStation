@@ -137,12 +137,13 @@ namespace WStation.Core.Download
                 Guard.CreateDirectory(appDir);
                 Guard.CreateDirectory(dataDir);
                 Log = new DlLog(Path.Combine(appDir, "lekerdezes_naplo.log"), opt.Progress);
-                Cfg = new DlConfig(Log);
-                string v; int n;
-                var ini = Settings.ReadIni(Path.Combine(appDir, "beallitasok.ini"));
-                if (ini.TryGetValue("MentesNaponta", out v) && int.TryParse(v, out n)) Cfg.BackupDays = Math.Max(0, n);
-                if (ini.TryGetValue("MentesekSzama", out v) && int.TryParse(v, out n)) Cfg.BackupKeep = Math.Min(52, Math.Max(1, n));
-                Backup.Weekly(Log, Cfg, appDir, dataDir, force);
+                using (var held = WorkspaceLock.Acquire(appDir, opt.LockTimeout, ct))
+                {
+                    if (held == null) { r.Code = 4; Log.Warn(r.Message = "Épp fut egy letöltés, a mentés most kimarad."); return r; }
+                    int days, keep;
+                    BackupService.Config(Path.Combine(appDir, "beallitasok.ini"), out days, out keep);
+                    BackupService.Create(held, Log, appDir, dataDir, days, keep, force);
+                }
             }
             catch (UnauthorizedAccessException ue)
             {
@@ -428,7 +429,7 @@ namespace WStation.Core.Download
             if (obs.Added > 0 || obs.Updated > 0) stn.LastSuccessUtc = Clock.UtcNow;
             if (!cancelled) try { new DlAlerts(Log, Cfg, opt.Notify).Check(obs, sid, appDir); }
             catch (Exception ex) { Log.Warn("A riasztások ellenőrzése nem sikerült: " + ex.Message); }
-            if (!cancelled) try { Backup.Weekly(Log, Cfg, appDir, dir); }
+            if (!cancelled) try { BackupService.Create(wsLock, Log, appDir, dir, Cfg.BackupDays, Cfg.BackupKeep, false); }
             catch (Exception ex) { Log.Warn("A biztonsági mentés nem sikerült: " + ex.Message); }
             state.Runs.Add(new Dictionary<string, object>
             {

@@ -131,10 +131,10 @@ namespace WStation.Core
                 case "backup": return BackupJson(method, body, out status);
                 case "backup/copy":
                     if (method != "POST") { status = 405; return "{}"; }   // Mentés ablakot nyit: csak POST
-                    return BackupTools.CopyLatest();
+                    return BackupService.CopyLatest(q["full"] == "1");
                 case "backup/restore":
                     if (method != "POST") { status = 405; return "{}"; }
-                    return BackupTools.Restore();
+                    return BackupService.Restore();
                 case "changelog": return ChangeLog.Handle(method, body, out status);
                 case "dlsettings": return DlSettings.Handle(method, body, out status);
                 case "ini": return IniEdit.Handle(method, body, false, out status);
@@ -265,6 +265,8 @@ namespace WStation.Core
             {
                 var r = UpdateJob.Backup(true);
                 ChangeLog.Add("Biztonsági mentés", "kézi mentés", null, r.Code == 0 ? "elkészült" : "hiba (" + r.Code + ")", null);
+                if (r.Code == 4) return "{\"error\":\"Épp fut egy letöltés. Várd meg a végét, majd próbáld újra.\"}";
+                if (r.Code != 0) return new JW().Obj().P("error", "A mentés nem készült el: " + r.Message).End().ToString();
             }
             var zips = Directory.Exists(dir) ? new DirectoryInfo(dir).GetFiles("mentes_*.zip").OrderByDescending(f => f.LastWriteTimeUtc).ToList() : new List<FileInfo>();
             var ini = Settings.ReadIni(AppState.L.DlIni);
