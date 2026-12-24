@@ -20,11 +20,13 @@ namespace WStation.Core.Download
 
         string uT = "C", uR = "mm", uW = "kmh", uP = "hPa";
         NumFmt Num0 = NumFmt.Hu;   // PLAN-3.0 7.3: nyelvi adatbázis (ICU) nélkül
+        // a testvérmappa (az appDir az appdata_letöltő)
+        static string ViewApp(string appDir) { return Path.Combine(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(appDir))), Layout.AppName); }
         void LoadUnits(string appDir)
         {
             try
             {
-                string f = Path.Combine(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(appDir))), "appdata_megjelenítő", "felulet.json");
+                string f = Path.Combine(ViewApp(appDir), "felulet.json");
                 if (File.Exists(f))
                 {
                     var d = Json.DeserializeObject(File.ReadAllText(f, Encoding.UTF8)) as Dictionary<string, object>;
@@ -116,6 +118,9 @@ namespace WStation.Core.Download
             string title = due.Count == 1 ? due[0][1] : string.Join(" · ", due.Select(m => m[1]));
             string text = string.Join("\n", due.Select(m => due.Count == 1 ? m[2] : m[1] + ": " + m[2]));
             Log.Warn("Riasztás: " + title + " – " + text.Replace("\n", " | "));
+            // 4.3: a felület értesítési listájába is, a gazda értesítésétől függetlenül
+            try { long t = NotificationCenter.Now; NotificationCenter.Add(ViewApp(appDir), due.Select(m => new Notification { T = t, Key = m[0], Title = m[1], Text = m[2] }).ToArray()); }
+            catch (Exception ex) { Log.Warn("Az értesítési lista nem írható: " + ex.Message); }
             if (notify != null) notify(Langs.T("WStation – " + title, Cfg.Lang), Langs.T(text, Cfg.Lang));   // a Beállításokban választott nyelven
         }
     }

@@ -53,7 +53,7 @@ namespace WStation.Tests
                 if (r.Method == "GET") Assert.False(r.Has(RouteFlags.Audit | RouteFlags.ReadOnly), r.Name);
             }
             // amit néző módosíthat: csak a saját felülete (10.4) – ha ez a lista bővül, legyen szándékos
-            Assert.Equal(new[] { "sys/workspaces/select", "ws/ui" }, RouteTable.All.Where(r => r.Modifies && r.Role != Role.Admin).Select(r => r.Name).OrderBy(x => x, StringComparer.Ordinal));
+            Assert.Equal(new[] { "sys/clienterror", "sys/notifications/read", "sys/workspaces/select", "ws/ui" }, RouteTable.All.Where(r => r.Modifies && r.Role != Role.Admin).Select(r => r.Name).OrderBy(x => x, StringComparer.Ordinal));
             Assert.Equal(new[] { "sys/info", "sys/langs" }, RouteTable.All.Where(r => r.Role == Role.Nyilvanos).Select(r => r.Name));
         }
 

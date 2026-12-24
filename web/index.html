@@ -46,6 +46,7 @@
   </nav>
   <div class="actions">
     <label id="wsBox" class="ws-box hidden" title="Munkaterület: melyik állomás adatait látod"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg><select class="sel" id="wsSel" aria-label="Munkaterület"></select></label>
+    <button id="btnBell" class="icon-btn bell" title="Értesítések"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4a1.5 1.5 0 0 0-3 0v.68C7.64 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></svg><span id="bellCount" class="bell-n hidden"></span></button>
     <button id="btnTheme" class="icon-btn" title="Világos / sötét téma"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.39 5.39 0 0 1-4.4 2.26 5.4 5.4 0 0 1-3.14-9.8A9.3 9.3 0 0 0 12 3z"/></svg></button>
     <div id="busy" class="busy hidden" role="status"><div class="mini-spin"></div><span id="busyText"></span><button class="btn small hidden csakAdmin" id="btnCancelDl" title="A letöltés leállítása – a már letöltött napok megmaradnak">Megszakítás</button></div>
     <button id="btnRefresh" class="btn primary csakAdmin" title="Új adatok letöltése a Weather Undergroundról, majd megjelenítése">
@@ -516,6 +517,7 @@
 <div id="toast" class="toast"></div>
 
 <script src="echarts.min.js"></script>
+<script src="errors.js"></script>
 <script src="app.js"></script>
 <script src="i18n.js"></script>
 <script src="calendar.js"></script>
@@ -539,5 +541,6 @@
 <script src="diary.js"></script>
 <script src="report.js"></script>
 <script src="settings.js"></script>
+<script src="notify.js"></script>
 </body>
 </html>

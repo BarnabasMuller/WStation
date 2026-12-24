@@ -57,7 +57,10 @@ namespace WStation.Core
         public static void ReloadAsync() { RefreshAsync(false); }
 
         // hibanapló (1.5: a 2.x Program.Log-ja, változatlanul – nem függ az ablaktól, ezért a magban van)
-        public static void Log(string msg)
+        // 4.3: zár alatt – az egyszerre érkező sorok közül eddig elveszhetett, amelyik a fájlt épp nyitva találta
+        static readonly object logLock = new object();
+        public static void Log(string msg) { lock (logLock) LogLine(msg); }
+        static void LogLine(string msg)
         {
             // 5 MB felett a régi naplót félreteszi, hogy ne nőjön a végtelenségig (2.2.7.2)
             try { var fi = new FileInfo(AppState.L.ErrorLog); if (fi.Exists && fi.Length > 5 * 1024 * 1024) { string old = fi.FullName + ".regi"; if (File.Exists(old)) Guard.Delete(old); Guard.Move(fi.FullName, old); } }
