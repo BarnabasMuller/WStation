@@ -282,6 +282,17 @@ namespace WStation.Core
         // a zip melyik bejegyzése hova kerülhet vissza (más nem: se mappán kívülre, se programfájl)
         internal static string Target(string entry)
         {
+            string t = TargetOf(entry);
+            if (t == null) return null;
+            // második védvonal (3.3): a kész, feloldott útvonal is a munkaterületen belül legyen
+            string root = Path.GetFullPath(AppState.L.Base).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            string full = Path.GetFullPath(t);
+            if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase)) return null;
+            return full;
+        }
+
+        static string TargetOf(string entry)
+        {
             string e = entry.Replace('\\', '/');
             if (e.Contains("..") || e.StartsWith("/") || e.Contains(":")) return null;
             var parts = e.Split('/');
@@ -316,7 +327,7 @@ namespace WStation.Core
                 using (var zip = new System.IO.Compression.ZipArchive(zfs, System.IO.Compression.ZipArchiveMode.Read))
                 {
                     var items = zip.Entries.Where(en => en.Length > 0).Select(en => new { en, t = Target(en.FullName) }).Where(x => x.t != null).ToList();
-                    if (!items.Any(x => x.t.StartsWith(AppState.L.Data, StringComparison.OrdinalIgnoreCase)))
+                    if (!items.Any(x => x.t.StartsWith(Path.GetFullPath(AppState.L.Data), StringComparison.OrdinalIgnoreCase)))
                         return "{\"error\":\"Ez nem a WStation biztonsági mentése (nincs benne mérési adat).\"}";
                     // méretkorlát: egy hibás vagy szándékosan felfújt zip ne töltse meg a lemezt
                     if (items.Any(x => x.en.Length > MaxEntry) || items.Sum(x => x.en.Length) > MaxTotal)
@@ -348,7 +359,7 @@ namespace WStation.Core
                             }
                         }
                         // a Letöltő beállításfájljából az API-kulcs és az állomás a mostani marad, az ApiBaseUrl nem jön át
-                        if (x.t.Equals(AppState.L.DlIni, StringComparison.OrdinalIgnoreCase)) KeepSecrets(tmp, x.t);
+                        if (x.t.Equals(Path.GetFullPath(AppState.L.DlIni), StringComparison.OrdinalIgnoreCase)) KeepSecrets(tmp, x.t);
                         // a kerti napló és a futónapló hibás tételei már visszaállításkor kimaradnak (2.2.8)
                         string bn = Path.GetFileName(x.t).ToLowerInvariant();
                         if (bn == "naplo.json" || bn == "futas.json") CleanStore(tmp, bn.Substring(0, bn.Length - 5));

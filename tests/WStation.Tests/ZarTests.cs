@@ -199,6 +199,20 @@ namespace WStation.Tests
         }
 
         [Fact]
+        public void Visszaallitaskor_csak_a_munkateruleten_belulre_kerulhet_fajl()
+        {
+            var L = Layout.For(Mappa());
+            using (Ctx.Enter(new WorkspaceContext(L)))
+            {
+                foreach (var rossz in new[] { "../x.csv", "data/../../x.csv", "data/..\\x.csv", "/data/x.csv", "C:/data/x.csv", "data/C:x.csv", "masik/x.csv", "data/x.exe",
+                    Layout.DlAppName + "/../../x.ini", Layout.AppName + "/presetek/../../../x.json" })
+                    Assert.Null(BackupTools.Target(rossz));
+                Assert.Equal(Path.GetFullPath(Path.Combine(L.Data, "a.csv")), BackupTools.Target("data/a.csv"));
+                Assert.Equal(Path.GetFullPath(L.DlIni), BackupTools.Target(Layout.DlAppName + "/beallitasok.ini"));   // ezen múlik, hogy a helyi kulcs marad
+            }
+        }
+
+        [Fact]
         public void A_magban_es_a_letoltoben_nincs_kozvetlen_csere()
         {
             // minden „ideiglenes fájl → cél” csere a ReplaceRetry-n megy át (a mérések CSV-je külön, 30 másodperces próbálkozással: 3.1-ig)
