@@ -28,7 +28,7 @@ namespace WStation.Core
                     Guard.CreateDirectory(AppState.L.App);
                     string tmp = FilePath + ".tmp";
                     Guard.WriteAllText(tmp, body, new UTF8Encoding(false));
-                    if (File.Exists(FilePath)) Guard.Replace(tmp, FilePath, null); else Guard.Move(tmp, FilePath);
+                    Guard.ReplaceRetry(tmp, FilePath);
                     return "{\"ok\":true}";
                 }
                 try
@@ -305,6 +305,7 @@ namespace WStation.Core
             string work = Path.Combine(AppState.L.App, "visszaallitas_munka.zip");
             // közben ne induljon el az ütemezett Letöltő (ugyanazokat a fájlokat írná); a végén visszakapcsoljuk
             bool paused = false;
+            WorkspaceLock wsLock = null;   // 3.3: a csere alatt más folyamat biztosan nem írja a munkaterületet
             var plan = new List<string[]>();   // [cél, ideiglenes, régi példány]
             try
             {
@@ -326,6 +327,9 @@ namespace WStation.Core
                         using (var p = Process.Start(DownloaderProgram.StartInfo(exe, "--mentes", "--most")))
                             if (p != null && !p.WaitForExit(600000)) { try { p.Kill(); } catch { } }   // nagy adatnál percekig tarthat
                     paused = Ctx.Current.IsHome && Host.Scheduler != null && Host.Scheduler.Pause(true);   // 1.5: a Feladatütemező a gazdától; 2.3: az ütemezés csak az alap munkaterületé
+                    // a fenti mentés UTÁN: azt a külön folyamatban futó Letöltő készíti (3.6-ig)
+                    wsLock = WorkspaceLock.Acquire(AppState.L.DlApp, TimeSpan.FromSeconds(5));
+                    if (wsLock == null) return "{\"error\":\"Épp fut egy letöltés. Várd meg a végét, majd próbáld újra.\"}";
                     // 1. kibontás ideiglenes fájlokba (a mostani fájlokhoz még nem nyúlunk)
                     long total = 0;
                     foreach (var x in items)
@@ -354,7 +358,7 @@ namespace WStation.Core
                     {
                         foreach (var pl in plan)
                         {
-                            if (File.Exists(pl[0])) { pl[2] = pl[0] + ".visszaallit_regi"; if (File.Exists(pl[2])) Guard.Delete(pl[2]); Guard.Replace(pl[1], pl[0], pl[2]); }
+                            if (File.Exists(pl[0])) { pl[2] = pl[0] + ".visszaallit_regi"; if (File.Exists(pl[2])) Guard.Delete(pl[2]); Guard.ReplaceRetry(pl[1], pl[0], pl[2]); }
                             else Guard.Move(pl[1], pl[0]);
                             pl[1] = null;   // kész
                         }
@@ -364,8 +368,12 @@ namespace WStation.Core
                         for (int i = plan.Count - 1; i >= 0; i--)
                         {
                             var pl = plan[i];
-                            if (pl[1] != null) continue;   // ez még nem cserélődött
-                            try { if (pl[2] != null) Guard.Replace(pl[2], pl[0], null); else Guard.Delete(pl[0]); } catch { }
+                            if (pl[1] != null)   // ez még nem cserélődött; ha a csere félúton állt meg, a régi példány vissza a helyére
+                            {
+                                try { if (pl[2] != null && !File.Exists(pl[0]) && File.Exists(pl[2])) Guard.Move(pl[2], pl[0]); } catch { }
+                                continue;
+                            }
+                            try { if (pl[2] != null) Guard.ReplaceRetry(pl[2], pl[0]); else Guard.Delete(pl[0]); } catch { }
                         }
                         throw;
                     }
@@ -379,6 +387,7 @@ namespace WStation.Core
             finally
             {
                 foreach (var pl in plan) if (pl[1] != null) try { if (File.Exists(pl[1])) Guard.Delete(pl[1]); } catch { }
+                if (wsLock != null) wsLock.Dispose();
                 if (paused) Host.Scheduler.Pause(false);
                 try { if (File.Exists(work)) Guard.Delete(work); } catch { }
             }

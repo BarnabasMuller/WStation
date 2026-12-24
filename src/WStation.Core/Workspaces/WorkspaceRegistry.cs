@@ -472,7 +472,7 @@ namespace WStation.Core
                 Guard.Locked(filePath, () =>
                 {
                     Guard.WriteAllText(tmp, sb.ToString(), new UTF8Encoding(false));
-                    if (File.Exists(filePath)) Guard.Replace(tmp, filePath, null); else Guard.Move(tmp, filePath);
+                    Guard.ReplaceRetry(tmp, filePath);
                 });
             }
         }

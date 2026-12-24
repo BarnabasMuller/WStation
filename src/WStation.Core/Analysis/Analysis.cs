@@ -560,7 +560,7 @@ namespace WStation.Core
                     Guard.CreateDirectory(AppState.L.App);
                     string tmp = path + ".tmp";
                     Guard.WriteAllText(tmp, Json.Serialize(clean), new UTF8Encoding(false));
-                    if (File.Exists(path)) Guard.Replace(tmp, path, null); else Guard.Move(tmp, path);
+                    Guard.ReplaceRetry(tmp, path);
                     return "{\"ok\":true}";
                 }
                 try

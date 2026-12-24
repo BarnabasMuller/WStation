@@ -68,7 +68,7 @@ namespace WStation.Core
             Guard.CreateDirectory(AppState.L.App);
             string tmp = FilePath + ".tmp";
             Guard.WriteAllText(tmp, Common.Json.Serialize(c), new UTF8Encoding(false));
-            if (File.Exists(FilePath)) Guard.Replace(tmp, FilePath, null); else Guard.Move(tmp, FilePath);
+            Guard.ReplaceRetry(tmp, FilePath);
         }
 
         // "2026-07-01T06:00" helyi idő → epoch

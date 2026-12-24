@@ -14,6 +14,7 @@ using System.Net;
 using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Threading;
+using WStation.Core;
 using WStation.Core.Common;
 
 namespace WStation.Downloader
@@ -197,7 +198,7 @@ MetarKod=LHBP
         {
             if (!File.Exists(path))
             {
-                Guard.WriteAllText(path, Template.Replace("\r\n", "\n").Replace("\n", "\r\n"), new UTF8Encoding(true));
+                Guard.WriteAllTextAtomic(path, Template.Replace("\r\n", "\n").Replace("\n", "\r\n"), new UTF8Encoding(true));
                 Log.Info("A beállításfájl nem létezett, létrehoztam: " + Path.GetFileName(path));
             }
             else
@@ -622,6 +623,7 @@ MetarKod=LHBP
             // vagy hiba esetén sem sérül a meglévő adatbázis.
             string tmp = FilePath + ".tmp";
             Guard.WriteAllText(tmp, sb.ToString(), new UTF8Encoding(true));
+            Guard.FlushToDisk(tmp);
             Exception last = null;
             for (int attempt = 1; attempt <= 6; attempt++)
             {
@@ -776,33 +778,13 @@ MetarKod=LHBP
             };
             string tmp = FilePath + ".tmp";
             Guard.WriteAllText(tmp, PrettyJson(Json.Serialize(root)), new UTF8Encoding(false));
-            // egy vírusirtó / indexelő / felhőszinkron pillanatnyilag zárolhatja a fájlt: rövid szünetekkel újrapróbáljuk,
-            // végül felülírással másolunk (2.2.8 – eddig az első sikertelen csere az egész futást leállította)
-            Exception last = null;
-            for (int attempt = 1; attempt <= 8; attempt++)
+            // újrapróbálással, végül másolással (2.2.8 – eddig az első sikertelen csere az egész futást leállította; 3.3: Guard.ReplaceRetry)
+            try { Guard.ReplaceRetry(tmp, FilePath); }
+            catch (Exception ex)
             {
-                try
-                {
-                    if (File.Exists(FilePath)) Guard.Replace(tmp, FilePath, null);
-                    else Guard.Move(tmp, FilePath);
-                    return;
-                }
-                catch (Exception ex)
-                {
-                    if (!(ex is IOException) && !(ex is UnauthorizedAccessException)) throw;
-                    last = ex;
-                    Thread.Sleep(Math.Min(2000, 250 * attempt));
-                }
+                if (!(ex is IOException) && !(ex is UnauthorizedAccessException)) throw;
+                throw new SaveException("Az állapotfájl (" + Path.GetFileName(FilePath) + ") most nem írható (" + ex.Message + "); a következő mentés pótolja.", ex);
             }
-            try
-            {
-                Guard.Copy(tmp, FilePath, true);
-                try { Guard.Delete(tmp); } catch { }
-                return;
-            }
-            catch (Exception ex) { last = ex; }
-            try { Guard.Delete(tmp); } catch { }   // a következő mentés úgyis újraírja
-            throw new SaveException("Az állapotfájl (" + Path.GetFileName(FilePath) + ") most nem írható (" + last.Message + "); a következő mentés pótolja.", last);
         }
 
         static string PrettyJson(string json)
@@ -999,8 +981,7 @@ MetarKod=LHBP
             string appDir = Path.Combine(dir, AppDirName), dataDir = Path.Combine(dir, "data");
             Guard.SetRoot(dir);   // innentől a program csak a saját mappájába írhat
             int code;
-            Mutex mutex = null;
-            bool owned = false;
+            WorkspaceLock zar = null;   // 3.3: a munkaterület-zár (a 2.x mutexe helyett) – PLAN-3.0 7.4
             try
             {
                 Guard.CreateDirectory(appDir);
@@ -1025,19 +1006,10 @@ MetarKod=LHBP
                     Backup.Weekly(appDir, dataDir, force);
                     return 0;
                 }
-                mutex = new Mutex(false, "WuPwsLetolto_" + StableHash(dir.ToLowerInvariant()));
-                try
-                {
-                    owned = mutex.WaitOne(0);
-                    if (!owned)
-                    {
-                        // pl. a Frissítés gomb épp akkor indít, amikor az ütemezett letöltés fut: megvárjuk
-                        Log.Info("Épp fut egy másik letöltés (pl. ütemezett feladat), megvárom (legfeljebb 15 percig)...");
-                        owned = mutex.WaitOne(TimeSpan.FromMinutes(15));
-                    }
-                }
-                catch (AbandonedMutexException) { owned = true; }
-                if (!owned)
+                // pl. a Frissítés gomb épp akkor indít, amikor az ütemezett letöltés fut: megvárjuk
+                zar = WorkspaceLock.Acquire(appDir, TimeSpan.FromMinutes(15), CancellationToken.None,
+                    () => Log.Info("Épp fut egy másik letöltés (pl. ütemezett feladat), megvárom (legfeljebb 15 percig)..."));
+                if (zar == null)
                 {
                     Log.Warn("A másik letöltés 15 perc alatt sem fejeződött be. Ez a példány kilép.");
                     code = 4;
@@ -1061,8 +1033,7 @@ MetarKod=LHBP
             catch (Exception ex) { Log.Error("Váratlan hiba: " + ex); code = 9; }
             finally
             {
-                if (owned) try { mutex.ReleaseMutex(); } catch { }
-                if (mutex != null) mutex.Dispose();
+                if (zar != null) zar.Dispose();
             }
 
             if (!noWait && Cfg.WaitAtEnd && !Console.IsInputRedirected)
@@ -1072,13 +1043,6 @@ MetarKod=LHBP
                 try { Console.ReadLine(); } catch { }
             }
             return code;
-        }
-
-        static string StableHash(string s)
-        {
-            uint h = 2166136261;
-            foreach (char c in s) { h ^= c; h *= 16777619; }
-            return h.ToString("x8");
         }
 
         // A WU szerint a nap "állomás helyi ideje" szerinti, ezért a mai napot az állomás időzónájában számoljuk
@@ -1713,7 +1677,7 @@ MetarKod=LHBP
             var sb = new StringBuilder("epoch;obsTimeUtc;icao;cover;okta;cb;raw\r\n");
             foreach (var kv in rows.Where(x => x.Key >= keepFrom)) sb.Append(kv.Value).Append("\r\n");
             Guard.WriteAllText(path + ".tmp", sb.ToString(), new UTF8Encoding(true));
-            if (File.Exists(path)) Guard.Replace(path + ".tmp", path, null); else Guard.Move(path + ".tmp", path);
+            Guard.ReplaceRetry(path + ".tmp", path);
             Log.Ok("METAR (" + icao + "): " + added + " új jelentés, összesen " + rows.Count + ".");
             return true;
         }
@@ -1882,7 +1846,7 @@ MetarKod=LHBP
             }).ToList();
             if (due.Count == 0) return;
             foreach (var m in due) sent[m[0]] = DateTime.UtcNow.ToString("o", Inv);
-            try { Guard.WriteAllText(path, Json.Serialize(sent)); } catch { }
+            try { Guard.WriteAllTextAtomic(path, Json.Serialize(sent), new UTF8Encoding(false)); } catch { }
             string title = due.Count == 1 ? due[0][1] : string.Join(" · ", due.Select(m => m[1]));
             string text = string.Join("\n", due.Select(m => due.Count == 1 ? m[2] : m[1] + ": " + m[2]));
             Log.Warn("Riasztás: " + title + " – " + text.Replace("\n", " | "));

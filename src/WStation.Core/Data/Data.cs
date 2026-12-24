@@ -626,7 +626,7 @@ namespace WStation.Core
                     bw.Write(cb);
                 }
             }
-            if (File.Exists(path)) Guard.Replace(tmp, path, null); else Guard.Move(tmp, path);
+            Guard.ReplaceRetry(tmp, path);
         }
 
         static long[] ReadLongs(BinaryReader br, int n)

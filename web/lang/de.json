@@ -2249,6 +2249,7 @@
   "Válassz egy üres mappát, vagy egy WStation nevű almappát": "Wähle einen leeren Ordner oder einen Unterordner namens WStation",
   "Válassz egy üres mappát": "Wähle einen leeren Ordner",
   "egy nem WStation-fájl megmaradt": "eine nicht zu WStation gehörende Datei wurde behalten",
+  "A fájlt épp egy másik WStation-program írja. Próbáld újra pár másodperc múlva": "Ein anderes WStation-Programm schreibt gerade in die Datei. Versuche es in ein paar Sekunden erneut",
   "Épp fut egy letöltés. Várd meg a végét, majd próbáld újra": "Gerade läuft ein Download. Warte, bis er fertig ist, und versuche es dann erneut",
   "A mentésben túl nagy fájl van – ez nem egy WStation-mentés": "Die Sicherung enthält eine zu große Datei – das ist keine WStation-Sicherung",
   "A visszaállítás nem sikerült, a mostani állapot megmaradt": "Die Wiederherstellung ist fehlgeschlagen; der aktuelle Stand bleibt erhalten",

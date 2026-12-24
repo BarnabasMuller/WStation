@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using System.Threading;
 
 namespace WStation.Core.Common;
 
@@ -80,19 +81,52 @@ static class Guard
     public static DirectoryInfo CreateDirectory(string path) { return Directory.CreateDirectory(P(path)); }
     public static void DeleteDirectory(string path, bool recursive) { Directory.Delete(P(path), recursive); }
 
-    // Ugyanazt a fájlt (pl. beallitasok.ini) a Megjelenítő és az ütemezett Letöltő is írhatja: rendszerszintű,
-    // a fájl útvonalához kötött zár, hogy az egyik módosítása ne vesszen el (15.3). Legfeljebb 10 másodpercig vár.
-    public static T Locked<T>(string path, Func<T> f)
+    // ---- Zárak (3.3, PLAN-3.0 7.4): kizárólagosan megnyitott zárfájl a névvel ellátott mutex helyett. Két különböző felhasználó nevében
+    // futó folyamat is látja, Linuxon is működik, és ha a tartója elszáll, a rendszer elengedi (a fájl megléte magában nem zár).
+    // A zárfájlt SZÁNDÉKOSAN nem töröljük: Linuxon a törlés és az újranyitás közt két folyamat is „megkaphatná”.
+
+    // az ezen a szálon tartott fájlzárak – a zár nem újrabelépő, az egymásba ágyazás önmagára várna
+    static readonly ThreadLocal<HashSet<string>> held = new ThreadLocal<HashSet<string>>(() => new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+
+    // Kizárólagos zár a megadott fájlra; null, ha az idő lejárt. A visszaadott adatfolyam lezárása engedi el.
+    // onWait: egyszer, ha 2 másodperc után is várni kell (egy vírusirtó vagy szinkronizáló pillanatnyi fogása még nem az).
+    public static FileStream TryLock(string lockFile, TimeSpan timeout, CancellationToken ct, Action onWait)
     {
-        uint h = 2166136261;
-        foreach (char c in Path.GetFullPath(path).ToLowerInvariant()) { h ^= c; h *= 16777619; }
-        using (var m = new System.Threading.Mutex(false, "WStation_file_" + h.ToString("x8")))
+        string full = P(lockFile);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        while (true)
         {
-            bool own = false;
-            try { own = m.WaitOne(10000); }
-            catch (System.Threading.AbandonedMutexException) { own = true; }
+            ct.ThrowIfCancellationRequested();
+            // FileShare.None kell: Linuxon a .NET csak ennél tesz kizárólagos zárat a fájlra
+            try { return new FileStream(full, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            catch (IOException ex) { if (!IsBusy(ex)) throw; }
+            if (sw.Elapsed >= timeout) return null;
+            if (onWait != null && sw.Elapsed.TotalSeconds >= 2) { onWait(); onWait = null; }
+            ct.WaitHandle.WaitOne(sw.Elapsed.TotalSeconds < 2 ? 25 : 250);
+        }
+    }
+
+    // más tartja-e a fájlt (és nem pl. hiányzik a mappa vagy betelt a lemez)
+    static bool IsBusy(IOException ex)
+    {
+        int c = ex.HResult & 0xFFFF;
+        if (Path.DirectorySeparatorChar == '\\') return c == 32 || c == 33;   // ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION
+        return c == 11 || c == 35;   // EWOULDBLOCK (Linux, macOS)
+    }
+
+    // Ugyanazt a fájlt (pl. beallitasok.ini) a Megjelenítő és az ütemezett Letöltő is írhatja: a fájlhoz kötött zár (<fájl>.zar), hogy az
+    // egyik módosítása ne vesszen el (15.3). Legfeljebb 10 másodpercig vár, utána hiba – zár nélkül nem fut tovább.
+    public static T Locked<T>(string path, Func<T> f) { return Locked(path, TimeSpan.FromSeconds(10), f); }
+    public static T Locked<T>(string path, TimeSpan timeout, Func<T> f)
+    {
+        string full = Path.GetFullPath(path);
+        if (held.Value.Contains(full)) throw new InvalidOperationException("Guard: egymásba ágyazott zár ugyanarra a fájlra: " + Path.GetFileName(full));
+        using (var z = TryLock(full + ".zar", timeout, CancellationToken.None, null))
+        {
+            if (z == null) throw new IOException("A fájlt épp egy másik WStation-program írja. Próbáld újra pár másodperc múlva.");
+            held.Value.Add(full);
             try { return f(); }
-            finally { if (own) m.ReleaseMutex(); }
+            finally { held.Value.Remove(full); }
         }
     }
     public static void Locked(string path, Action a) { Locked<object>(path, () => { a(); return null; }); }
@@ -112,6 +146,57 @@ static class Guard
     {
         string tmp = path + ".tmp";
         File.WriteAllLines(P(tmp), lines, enc);
-        if (File.Exists(P(path))) File.Replace(P(tmp), P(path), null); else File.Move(P(tmp), P(path));
+        ReplaceRetry(tmp, path);
+    }
+    public static void WriteAllTextAtomic(string path, string text, Encoding enc)
+    {
+        string tmp = path + ".tmp";
+        File.WriteAllText(P(tmp), text, enc);
+        ReplaceRetry(tmp, path);
+    }
+
+    // A kész ideiglenes fájl a cél helyére, egy lépésben. Egy vírusirtó, indexelő vagy felhőszinkron pillanatnyilag foghatja a fájlt:
+    // 8 próba, 0,25–2 s szünettel (összesen kb. 9 s). Végül felülírással másol – ez már nem atomi, de a fájl tartalma így is a helyére
+    // kerül; ha ez sem megy, a hiba továbbmegy, és az ideiglenes fájl (az egyetlen ép új példány) megmarad.
+    // backup: a régi példány ide kerül; ilyenkor nincs másolás (a hívó maga áll vissza).
+    public static void ReplaceRetry(string tmp, string path, string backup = null)
+    {
+        string src = P(tmp), dst = P(path), bak = backup == null ? null : P(backup);
+        FlushToDisk(src);
+        Exception last = null;
+        for (int attempt = 1; attempt <= 8; attempt++)
+        {
+            try
+            {
+                if (File.Exists(dst)) File.Replace(src, dst, bak); else File.Move(src, dst);
+                return;
+            }
+            catch (FileNotFoundException) { if (!File.Exists(src)) throw; }   // az ideiglenes fájl tűnt el: nincs mit újrapróbálni
+            catch (DirectoryNotFoundException) { throw; }
+            catch (IOException ex) { last = ex; }
+            catch (UnauthorizedAccessException ex) { last = ex; }
+            if (attempt < 8) Thread.Sleep(Math.Min(2000, 250 * attempt));
+        }
+        if (bak == null)
+        {
+            bool copied = false;
+            try { File.Copy(src, dst, true); copied = true; }
+            catch (IOException ex) { last = ex; }
+            catch (UnauthorizedAccessException ex) { last = ex; }
+            if (copied)
+            {
+                try { File.Delete(src); } catch (IOException) { } catch (UnauthorizedAccessException) { }   // ottmarad; a következő mentés felülírja
+                return;
+            }
+        }
+        if (last != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(last).Throw();
+        throw new IOException("A fájl nem cserélhető: " + Path.GetFileName(dst));
+    }
+
+    // A tartalom a csere ELŐTT a lemezre kerül: különben áramszünet után az új nevű fájl csupa nulla bájt lehetne.
+    public static void FlushToDisk(string path)
+    {
+        try { using (var fs = new FileStream(P(path), FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete)) fs.Flush(true); }
+        catch (IOException) { }   // a kiírás csak többletbiztosíték (pl. a vírusirtó épp fogja) – a cserét ne akadályozza
     }
 }

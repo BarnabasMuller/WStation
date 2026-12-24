@@ -64,7 +64,7 @@ namespace WStation.Tests
             var reg = new WorkspaceRegistry(otthon);   // az alapértelmezett betöltővel: valóban betölti az adatot
             // maga a nyilvántartás csak a rendszer\ mappát hozza létre, a meglévő fájlokhoz nem nyúl
             Assert.Equal(elotte.Concat(new[] { "rendszer" }).OrderBy(x => x, StringComparer.Ordinal), Nevek(otthon));
-            Assert.Equal(new[] { "munkateruletek.json" }, Nevek(Path.Combine(otthon, "rendszer")));
+            Assert.Equal(new[] { "munkateruletek.json", "munkateruletek.json.zar" }, Nevek(Path.Combine(otthon, "rendszer")));
             foreach (var kv in fajlokElotte) Assert.Equal(kv.Value, File.GetLastWriteTimeUtc(kv.Key));
 
             // és a mappa a megszokott módon betöltődik (a betöltés a cache-t írhatja az appdata alá, a data\ tartalma nem változik)
@@ -575,7 +575,7 @@ namespace WStation.Tests
                 Assert.Throws<UnauthorizedAccessException>(() => Guard.WriteAllText(Path.Combine(vissza, "x.txt"), "x"));
 
             Assert.Empty(Directory.GetFiles(Path.Combine(b.Folder, "data")));
-            Assert.Equal(new[] { "munkateruletek.json" }, Nevek(Path.Combine(otthon, "rendszer")));
+            Assert.Equal(new[] { "munkateruletek.json", "munkateruletek.json.zar" }, Nevek(Path.Combine(otthon, "rendszer")));
             Assert.Empty(Directory.GetFiles(Path.Combine(a.Folder, "data"), "x.txt"));
             Assert.Empty(Directory.GetFiles(Path.Combine(otthon, "data"), "x.txt"));
         }
