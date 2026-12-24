@@ -1153,7 +1153,7 @@ Jelölés: ★ = biztonsági vagy adatvesztési kockázat – erős modellel ír
 | 3.3 ✅ (2026-12-24, PR #14) | Zárak és atomi írás | Munkaterület-zár, fájlzár, `ReplaceRetry` mindenhol (7.4). | Két folyamat egyszerre: a második vár vagy érthető hibával kilép; zárolt célfájl mellett az írás újrapróbál (teszt). | 7.4 |
 | 3.4 ✅ (2026-12-24, PR #17, #18) | Növekményes betöltés | Két PR: 3.4a oszlopos betöltés (memória), 3.4b növekményes olvasás (8.3 és az S3 megjegyzései). | Hozzáfűzés után a betöltés csak az új részt olvassa (mérve); újraírás után teljes olvasás; az eredmény mindkét esetben azonos a teljes olvasáséval. | 8.3 |
 | 3.5 ✅ (2026-12-24, PR #19) | Belső Frissítés + Windows-letöltő | A Frissítés gomb a magban futtatja a letöltést; a `Letöltő.exe` vékony héj (9.2); `--munkaterulet`, `--mind`. | A haladás és a megszakítás működik; a Feladatütemező feladata változatlanul fut; régi kapcsolók működnek. | 8.1, 9.2 |
-| 3.6 | Mentés | `BackupService` a magban (készítés, visszaállítás, **kulcs nélküli másolat**, figyelmeztetés). | A kulcs nélküli mentésben nincs titok (teszt keresi); visszaállítás után a helyi kulcs megmarad. | 10.5 |
+| 3.6 ✅ (2026-12-24, PR #20) | Mentés | `BackupService` a magban (készítés, visszaállítás, **kulcs nélküli másolat**, figyelmeztetés). | A kulcs nélküli mentésben nincs titok (teszt keresi); visszaállítás után a helyi kulcs megmarad. | 10.5 |
 
 **Megjegyzések az S3-hoz** (a tervező döntései, 2026-12-24 – a mai letöltő és betöltő kódja alapján; ahol eltér a 7.4, 8.1–8.3, 9.2, 10.5
 szövegétől, ez a rész a mérvadó)
