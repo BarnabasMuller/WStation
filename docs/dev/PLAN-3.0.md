@@ -364,6 +364,8 @@ részéből jön (`"dec": ",", "grp": " "`), a formázás saját kóddal. A .NET
 platformon – így Windowson és Linuxon biztosan ugyanaz az eredmény.
 
 ### 7.4 Fájlírás, zárak
+> Pontosítva az S3 megjegyzéseiben (16. fejezet, 2026-12-24); eltérésnél az a mérvadó.
+
 - **Atomi csere újrapróbálással:** `Guard.ReplaceRetry(tmp, cél)` – 8 próbálkozás 0,25–2 s szünettel, végül másolás felülírással; minden
   JSON / ini / CSV mentés ezt hívja (ma 8 hely hív közvetlen `File.Replace`-t).
 - **Munkaterület-zár (egy író):** `<munkaterület>\appdata_letöltő\.zar` fájl kizárólagos megnyitással (`FileShare.None`), a futás idejére.
@@ -405,6 +407,8 @@ class DownloadResult { int Code; bool NetworkError; int NewRows; int ApiCalls; s
   indítás kérdéseihez; ugyanazt a `DownloadEngine`-t hívja.
 
 ### 8.2 A mérések tárolása egy fájlban, kis memóriával (`ObservationStore`) – TERV_4 21.1
+> Pontosítva az S3 megjegyzéseiben (16. fejezet, 2026-12-24); eltérésnél az a mérvadó.
+
 ```csharp
 class ObservationStore {
     void Open(string csvPath);                  // fejléc beolvasása; csonka utolsó sor levágása
@@ -424,6 +428,8 @@ class ObservationStore {
 - Teszt: 5 évnyi generált adat – memória 100 MB alatt, egy futás 5 s alatt egy lassú gépen (a NAS-on mérve, K0).
 
 ### 8.3 Növekményes betöltés a Megjelenítő oldalán
+> Pontosítva az S3 megjegyzéseiben (16. fejezet, 2026-12-24); eltérésnél az a mérvadó.
+
 Ma a `Loader` a megváltozott CSV-t teljesen újraolvassa. A NAS lassú processzorán egy 100 MB-os fájl óránkénti újraolvasása sok.
 - A gyorsítótár fájlonként eltárolja: a feldolgozott hosszt (bájt), az addigi rész ellenőrzőösszegét (az első és az utolsó 64 kB kivonata),
   a sorok számát.
@@ -492,9 +498,11 @@ csak a felület és a WU-forrás készül el.
 - Egy példány mappánként (marad); második indításkor az ablak előre jön (marad).
 
 ### 9.2 Windows-letöltő (`WStation.Downloader`)
+> Pontosítva az S3 megjegyzéseiben (16. fejezet, 2026-12-24); eltérésnél az a mérvadó.
+
 Vékony héj: parancssor-értelmezés (a mai kapcsolók megmaradnak: `--nowait`, `--mappa`, `--mentes`, `--most`, `--metar`,
-`--teszt-ertesites`), konzolkezelés, első indítás kérdései, `WindowsToast`. Új: `--munkaterulet <id>` (alapból az alap; `--mind` =
-mindegyik sorban). A Feladatütemező feladata `--mind --nowait`.
+`--teszt-ertesites`), konzolkezelés, első indítás kérdései, `WindowsToast`. Új: `--munkaterulet <id>` (enélkül mindegyik, az alappal kezdve; `--mind` =
+mindegyik sorban). A Feladatütemező feladata változatlanul `--nowait` (ez mindegyik munkaterületet letölti).
 
 ### 9.3 Szerver gazda (`WStation.Server`)
 Lásd 10. fejezet. Parancsok: `wstation-server run` (alapértelmezett), `setup` (első beállítás konzolról), `reset-admin` (jelszó
@@ -1143,9 +1151,90 @@ Jelölés: ★ = biztonsági vagy adatvesztési kockázat – erős modellel ír
 | 3.1 ★ | `ObservationStore` | 8.2 szerint, tesztekkel: hozzáfűzés, összefésülés, csonka sor, oszlopbővítés, zárolt fájl, áramszünet-szimuláció (az írás megszakítása tetszőleges bájtnál). | 5 éves adat: memória < 100 MB, hozzáfűzés < 1 s; bármely megszakítás után a fájl érvényes és rendezett; a Megjelenítő eredménye egyezik a régi módszerével. | 8.2 |
 | 3.2 | `DownloadEngine` | A `Letolto.cs` logikája könyvtárként (8.1): `DlConfig` példány, `IProgress`, megszakíthatóság, eredménykódok; hamis WU-kiszolgálóval tesztelve (rögzített válaszok). | A letöltési terv (melyik napot kéri le) a régi kóddal azonos a tesztesetekben; kilépési kódok egyeznek. | 8.1 |
 | 3.3 | Zárak és atomi írás | Munkaterület-zár, fájlzár, `ReplaceRetry` mindenhol (7.4). | Két folyamat egyszerre: a második vár vagy érthető hibával kilép; zárolt célfájl mellett az írás újrapróbál (teszt). | 7.4 |
-| 3.4 | Növekményes betöltés | 8.3 szerint. | Hozzáfűzés után a betöltés csak az új részt olvassa (mérve); újraírás után teljes olvasás; az eredmény mindkét esetben azonos a teljes olvasáséval. | 8.3 |
+| 3.4 | Növekményes betöltés | Két PR: 3.4a oszlopos betöltés (memória), 3.4b növekményes olvasás (8.3 és az S3 megjegyzései). | Hozzáfűzés után a betöltés csak az új részt olvassa (mérve); újraírás után teljes olvasás; az eredmény mindkét esetben azonos a teljes olvasáséval. | 8.3 |
 | 3.5 | Belső Frissítés + Windows-letöltő | A Frissítés gomb a magban futtatja a letöltést; a `Letöltő.exe` vékony héj (9.2); `--munkaterulet`, `--mind`. | A haladás és a megszakítás működik; a Feladatütemező feladata változatlanul fut; régi kapcsolók működnek. | 8.1, 9.2 |
 | 3.6 | Mentés | `BackupService` a magban (készítés, visszaállítás, **kulcs nélküli másolat**, figyelmeztetés). | A kulcs nélküli mentésben nincs titok (teszt keresi); visszaállítás után a helyi kulcs megmarad. | 10.5 |
+
+**Megjegyzések az S3-hoz** (a tervező döntései, 2026-12-24 – a mai letöltő és betöltő kódja alapján; ahol eltér a 7.4, 8.1–8.3, 9.2, 10.5
+szövegétől, ez a rész a mérvadó)
+- **Sorrend:** 3.3 → 3.1 → 3.2 → 3.4a → 3.4b → 3.5 → 3.6, egymás után. A zárak azért kerülnek előre, mert a hozzáfűzés már nem atomi csere:
+  zár nélkül nem kerülhet éles útvonalra. A 3.4 két PR: **3.4a** oszlopos betöltés (memória), **3.4b** növekményes betöltés.
+- **Mi nem változhat (a 3.2 és a 3.5 kapuja):** a `LetoltoTests` 2.2.8-as összevetései (CSV bájtra, beállítássablon, kilépési kódok) zöldek
+  maradnak; a `lekerdezes_allapot.json` alakja és a napok jelölései (`ok:N`, `reszleges:`, `hianyos:`, `nincs_adat`, `hiba400`) ugyanazok.
+
+*Zárak (3.3)*
+- A `Guard.cs`-t a net48-as telepítő is fordítja: a `ReplaceRetry` és a fájlzár C# 7.3-mal, külön függőség nélkül készül.
+- **A fájlzár nem újrabelépő** (a mai mutex igen): ugyanazon a szálon az egymásba ágyazott `Guard.Locked` ugyanarra a fájlra azonnali,
+  érthető kivétel, nem 10 másodperces várakozás; a mai hívási helyeket ellenőrizni kell (`IniMerge`, `DlSettings`, nyilvántartás).
+- A munkaterület-zár egy átadott objektum (`WsLock`): a tárba író, a mentés és a visszaállítás paraméterként kéri, így zár nélkül nem hívható,
+  és a „visszaállítás előtti mentés” ugyanazzal a zárral fut. Várakozás legfeljebb 15 perc, megszakíthatóan; utána a 4-es kód, mint ma.
+- Időtúllépéskor nincs zár nélküli írás (ma a `Guard.Locked` 10 s után zár nélkül is továbbfut). Csak olvasható mappánál a zár hibája
+  továbbra is az 5-ös kód. Tesztek Windowson és Ubuntun, két valódi folyamattal, az egyik kilövésével is.
+
+*`ObservationStore` (3.1)*
+- **Áramszünet:** a félbeszakadt hozzáfűzés végén nemcsak csonka sor lehet, hanem **nullás bájtok** is (a fájl hossza már nőtt, az adat még nem ért
+  a lemezre). Megnyitáskor a fájl vége az utolsó ép sorig vágódik vissza (sorvég, helyes oszlopszám, érvényes `epoch`, nincs nulla bájt).
+  A teszt mindkét esetet nézi, minden bájthelyen. Az állapotfájl csak a `Flush(true)` után mentődhet.
+- A levágott sor napjának `ok:` jelölése törlődik, hogy a letöltő újrakérje – különben a hiány végleg benne maradna.
+- **Módosult sor:** a puszta kulcs ebből nem veszi észre, hogy egy mérés értéke változott. A köteg időtartományába eső meglévő sorokat be kell
+  olvasni, és a mai `Table.Merge` szabálya szerint összevetni (a régi sor olyan mezője, amely az új válaszban nincs, megmarad). Nincs
+  változás → nincs írás; csak későbbi sorok → hozzáfűzés; minden más → összefésüléses újraírás.
+- **Sorrend:** a mai fájl állomás, azon belül idő szerint rendezett – nem tisztán idő szerint. Egy állomásnál a kettő ugyanaz. Több állomásnál az
+  új sorrend idő, azon belül állomás, különben minden letöltés teljes újraírás lenne. A rendezetlen, ismétlődő vagy hibás sorú fájl egyszer
+  újraíródik: a memóriában csak (idő, hely a fájlban, hossz) van, a sorok a helyükről másolódnak.
+- **Megmaradó viselkedés:** elválasztó felismerése és cseréje, üres fájl, felismerhetetlen fájl félretétele (`_hibas_`), zárolt fájlnál 30 s
+  próbálkozás, majd 3-as kód (a le nem mentett sorok a memóriában maradnak a következő mentésig).
+- **Index:** a letöltőnek ma minden futáskor kellenek a meglévő napok, ehhez az egész fájlt (és az átvett `idojaras_adatok_*.csv`-ket) végigolvassa –
+  a NAS-on 100 MB-nál kb. 16 s óránként. Ezért kis segédfájl: `appdata_letöltő\adatindex.cache` – fájlonként hossz, módosítási idő,
+  **nemzedék** (véletlen azonosító), utolsó időpont, napok. Hozzáfűzéskor a nemzedék marad, minden más írásnál új. Ha a hossz vagy a
+  módosítási idő nem egyezik (Excel, visszaállítás, régi program írt bele), az index érvénytelen, és teljes végigolvasásból újraépül.
+  Bármikor törölhető; mentésbe nem kerül.
+- A `pillanatnyi_allapot.csv` és a `napi_osszesito.csv` kicsi: marad a mai `Table` atomi cserével.
+
+*`DownloadEngine` (3.2)*
+- A `Cfg`, a `Log`, az `Api.NetErrors` és az `Alerts` statikus állapota futásonkénti példány lesz (a szerkezeti teszt a magban úgyis tiltja).
+  A konzolos kérdések és az „Entert a kilépéshez” a `Letöltő.exe`-ben maradnak; a mag hiányzó kulcsnál 1-es kódot ad, nem kérdez.
+- `HttpClient` a `HttpWebRequest` helyett, mert a megszakítás csak így azonnali; a kérés, az újrapróbálás és a várakozás a mai. A teljes cím a kulccsal
+  együtt sehol nem naplózható; a naplózó a kulcsot kitakarja (teszt: hamis kiszolgáló hibaválasza a kulccsal).
+- A várakozások (`CallDelayMs`, zárolt fájl) megszakíthatók. Megszakításkor a már letöltött napok mentődnek, az eredmény külön jelzés, nem új kilépési kód.
+- **Közös napi keret:** ugyanaz a kulcs több munkaterületen is lehet. A futás elején a letöltő összeadja a kulcsot használó munkaterületek mai
+  hívásszámát, és a `DailyCallLimit` ehhez mérten érvényes. A számlálók munkaterületenként maradnak; új fájl és kulcslenyomat nem kell.
+- **Riasztás:** a szabályok a magba kerülnek, a kézbesítés az `INotifier`-en át a gazdáé (Windows-buborék az asztali programban és a `Letöltő.exe`-ben is).
+  Bemenete a fájl utolsó 4 órája, nem az egész tábla.
+
+*Betöltés (3.4)*
+- **3.4a:** ma minden mérés külön objektum (`RawRow`, benne 29 számos tömb), a CSV szövege pedig egyben van a memóriában. Helyette folyamszerű olvasás
+  egyenesen oszlopokba, és oszlopos gyorsítótár (új verziószám). Mérés: 5 éves fájl csúcsmemóriája előtte és utána; a cél 100 MB alatt a
+  betöltő saját többlete. A golden tesztek változatlanul zöldek.
+- **3.4b:** növekményes olvasás csak akkor, ha az index nemzedéke azonos a gyorsítótárban lévővel, **és** a fájl hossza és módosítási ideje egyezik az
+  indexszel. Ez a 8.3 szerinti ellenőrzőösszeget váltja ki: az első és utolsó 64 kB nem venné észre, ha valaki Excelben a fájl közepén írt át
+  egy értéket. Hiányzó vagy bizonytalan index → teljes olvasás.
+- Olvasás közben a letöltő írhat: a sorvég nélküli utolsó sort a betöltő kihagyja, és a feldolgozott hossz az utolsó sorvégig tart.
+
+*Belső Frissítés, Windows-letöltő (3.5)*
+- Az `UpdateJob` a magban futtatja a letöltést; a kimenet szövegének figyelése megszűnik, a felhasználónak szóló üzenetek kódonként maradnak.
+  A fél órás korlát megszakítás lesz. A program bezárásakor a letöltés megszakad, legfeljebb 5 s-ig várva a mentésre.
+- **A Feladatütemező meglévő feladatához nem nyúlunk** (a 9.2-től eltérően): a `Letöltő.exe` munkaterület megadása nélkül **mindegyik**
+  munkaterületet letölti, egymás után, az alappal kezdve. Egy munkaterületnél ez pontosan a mai működés; a második munkaterület így
+  magától bekerül a háttérletöltésbe. `--munkaterulet <id>` csak azt az egyet, `--mappa` csak azt a mappát tölti; a `--mind` elfogadott, az
+  alapértelmezéssel azonos. Kilépési kód: az alapé, ha nem 0; különben az első nem 0. Egy munkaterület hibája nem állítja meg a többit.
+- `--metar`, `--mentes`, `--teszt-ertesites` külön programként is működik, de a Megjelenítő ezeket is a magban hívja. A `FindDownloader` csak a
+  Feladatütemezőnek kell; a Frissítés gomb a `Letöltő.exe` nélkül is működik.
+
+*Mentés (3.6)*
+- `BackupService`: készítés, forgatás, másolat, visszaállítás – mind a munkaterület-zár alatt. Ezzel kiváltható, hogy a visszaállítás ma
+  folyamatnév szerint keresi a futó Letöltőt, és leállítja, majd visszakapcsolja a Feladatütemező feladatát (ha közben a program elszáll, a
+  háttérletöltés kikapcsolva marad). Az ütemezett letöltő a zárnál vár.
+- **A „Másolat” alapból kulcs nélküli** (D8): az `ApiKey` értéke üres, a `titkok.json` kimarad, más fájl nem változik. A teljes másolat külön
+  választás, figyelmeztetéssel. A teszt a kibontott zip minden bejegyzésében keresi a kulcsot. A mappában tárolt heti mentés teljes marad.
+- Kulcs nélküli mentésből visszaállításkor a helyi kulcs marad; ha helyben sincs, a program a kulcs megadását kéri.
+- Az útvonalak `TrimEnd('\\')` hívásai (mentés, riasztás) `Path`-hívásra cserélődnek, hogy Linuxon is működjenek.
+
+*A szakasz kapuja*
+- Az 5 éves mérés a CI-ben is fut (memória, hozzáfűzés ideje – bő tűréssel). A ◆ kézi rész a **NAS-mérés**: egy kis önálló próbaprogram
+  (`linux-arm64`, generált adattal, a K0 mintájára) a tárat és a betöltést méri a cél-NAS-on. Ehhez a felhasználó kell; a fejlesztést nem tartja fel,
+  de az S5 előtt meg kell lennie.
+- A program ablakában végzett próbát a tervező futtatja, saját próbamappában; a telepített programhoz és a valódi Feladatütemezőhöz nem nyúl.
 
 ### S4 – útvonaltábla, szerepek, képességek
 | # | Csomag | Tartalom | Elfogadás | Olvasmány |
@@ -1436,3 +1525,4 @@ kezelő GET-et és POST-ot is fogad, a táblában két sor lesz. „–” = az 
 - 2026-11-13: finomítás a kóddal összevetve – statikus állapotok leltára (6.2), indítóprogramok (9.4), jelszókivonat kimérése (10.3),
   friss adat a döntéshez (11.6), öntözési nap, főszelep, csak belső címen figyelés (10.2), natív megerősítés módváltáskor (9.1),
   A–C. függelék (útvonalak szerepei, K0 próba, mintafájlok), előkészületek (15.1), megbízás-sablon (16.).
+- 2026-12-24: az S3 részletes megjegyzései (sorrend, zárak, áramszünet utáni helyreállítás, adatindex, közös napi keret, háttérletöltés minden munkaterületre).
