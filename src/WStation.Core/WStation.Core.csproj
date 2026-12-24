@@ -18,5 +18,6 @@
     <InternalsVisibleTo Include="WStation.Desktop" />
     <InternalsVisibleTo Include="WStation.Downloader" />
     <InternalsVisibleTo Include="WStation.Tests" />
+    <InternalsVisibleTo Include="s3proba" />
   </ItemGroup>
 </Project>
