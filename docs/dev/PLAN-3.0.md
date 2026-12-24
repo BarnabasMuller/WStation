@@ -1241,7 +1241,7 @@ szövegétől, ez a rész a mérvadó)
 |---|---|---|---|---|
 | 4.1 ★ ✅ (2026-12-24, PR #22) | Útvonaltábla | A `switch` → `RouteTable` (10.4), jelzők, egységes hibaválasz, `IAuth`, `DesktopTokenAuth`. | 14.4 tesztjei helyi módban; golden zöld. | 10.4, 14.4 |
 | 4.2 ✅ (2026-12-24, PR #23) | Képességek és szerep a felületen | `/api/sys/info`, `csakAdmin`, képességfüggő megjelenítés; a platformfüggő gombok képesség mögé. | Tesztkapcsolóval néző szerepben a felület egyetlen módosító hívást sem indít (böngészős teszt). | 12. |
-| 4.3 | Hibakezelő és értesítési lista | `errors.js`, `/api/sys/clienterror`, `NotificationCenter`, harang a fejlécben. | Szándékos JS-hiba üzenetet ad és a naplóba kerül; óránkénti korlát működik. | 7.6, 8.5, 12. |
+| 4.3 ✅ (2026-12-25, PR #24) | Hibakezelő és értesítési lista | `errors.js`, `/api/sys/clienterror`, `NotificationCenter`, harang a fejlécben. | Szándékos JS-hiba üzenetet ad és a naplóba kerül; óránkénti korlát működik. | 7.6, 8.5, 12. |
 
 **Megjegyzések az S4-hez** (a tervező döntései, 2026-12-24 – a mai útválasztó és felület kódja alapján; ahol eltér a 8.5, 10.4, 12. és az A. függelék
 szövegétől, ez a rész a mérvadó)
