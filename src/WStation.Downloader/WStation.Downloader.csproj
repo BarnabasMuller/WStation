@@ -16,6 +16,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\WStation.Core\WStation.Core.csproj" />
+    <!-- a Windows-értesítés közös az asztali gazdával -->
+    <Compile Include="..\WStation.Desktop\WindowsErtesites.cs" Link="WindowsErtesites.cs" />
   </ItemGroup>
   <!-- Közös kimenet (1.7): a telepített programban a letöltő a Megjelenítő mellett van, ugyanabban a mappában (Layout.FindDownloader
        ott keresi). Ezért a letöltő saját fájljai fordításkor az asztali gazda kimeneti mappájába is átkerülnek, így a fordítás

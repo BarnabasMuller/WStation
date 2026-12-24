@@ -22,7 +22,7 @@ namespace WStation.Tests
         const string Kulcs = "TESZTKULCS0000000000000000000001";
 
         /// <summary>Hamis WU a hálózat helyett: minden napra <c>Naponta</c> mérés.</summary>
-        sealed class HamisWu : HttpMessageHandler
+        internal sealed class HamisWu : HttpMessageHandler
         {
             public readonly List<string> Keresek = new();
             public Func<string, HttpResponseMessage?>? Kulon;   // eltérő válasz egy kérésre; null: a szokásos
@@ -45,7 +45,7 @@ namespace WStation.Tests
                 + "\",\"epoch\":" + new DateTimeOffset(u, TimeSpan.Zero).ToUnixTimeSeconds().ToString(Inv) + ",\"metric\":{\"tempAvg\":12.5}}";
         }
 
-        static string Mappa(string dir, string allomas = "ITESZT1", string kulcs = Kulcs, params string[] tovabbi)
+        internal static string Mappa(string dir, string allomas = "ITESZT1", string kulcs = Kulcs, params string[] tovabbi)
         {
             _ = TesztKornyezet.Gyoker;
             var l = Layout.For(dir);

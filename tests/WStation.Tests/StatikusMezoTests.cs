@@ -21,6 +21,7 @@ namespace WStation.Tests
             // a gazda (S2 megjegyzés, 2026-11-18): egy gépnek egy ablaka, egy Feladatütemezője
             { "WStation.Core.Common.Host.Desktop", "folyamatszintű: az asztali gazda (egy ablak egy folyamatban) – PLAN-3.0 16. S2 megjegyzés" },
             { "WStation.Core.Common.Host.Scheduler", "folyamatszintű: a gép Feladatütemezője – PLAN-3.0 16. S2 megjegyzés" },
+            { "WStation.Core.Common.Host.Notifier", "folyamatszintű: a gép értesítései (3.5) – PLAN-3.0 8.5" },
             // nyelvi fájlok (6.2 leltár: Langs.Dir, Cache – folyamatszintű; a Cache readonly, ezért nincs a listán)
             { "WStation.Core.Common.Langs.Dir", "folyamatszintű: a nyelvi fájlok fejlesztői mappája (--web) – PLAN-3.0 6.2 leltár" },
             { "WStation.Core.Common.Langs.Current", "a Letöltő (és a Telepítő) nyelve; a Letöltő a 2.1-ben nem változik (külön folyamat, S2 megjegyzés), " +
@@ -82,7 +83,7 @@ namespace WStation.Tests
             var asm = typeof(WorkspaceContext).Assembly;
             (string Tipus, string[] Nevek)[] leltar =
             {
-                ("WStation.Core.AppState", new[] { "L", "S", "Data", "Status", "Message", "Progress", "DownloadMessage", "DownloadOk", "backupChecked", "cancelDownload" }),
+                ("WStation.Core.AppState", new[] { "L", "S", "Data", "Status", "Message", "Progress", "DownloadMessage", "DownloadOk", "backupChecked" }),
                 ("WStation.Core.Tz", new[] { "Zone", "Iana" }),
                 ("WStation.Core.Loader", new[] { "gapSec" }),
                 ("WStation.Core.Cloud", new[] { "envFor", "env" }),

@@ -7,6 +7,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using WStation.Core.Common;
+using WStation.Core.Download;
 
 namespace WStation.Core
 {
@@ -333,12 +334,8 @@ namespace WStation.Core
                     if (items.Any(x => x.en.Length > MaxEntry) || items.Sum(x => x.en.Length) > MaxTotal)
                         return "{\"error\":\"A mentésben túl nagy fájl van – ez nem egy WStation-mentés.\"}";
                     // előbb a mostani állapotról is mentés készül, hogy a visszaállítás visszavonható legyen
-                    string exe = DownloaderProgram.Find();
-                    if (exe != null)
-                        using (var p = Process.Start(DownloaderProgram.StartInfo(exe, "--mentes", "--most")))
-                            if (p != null && !p.WaitForExit(600000)) { try { p.Kill(); } catch { } }   // nagy adatnál percekig tarthat
+                    UpdateJob.Backup(true);
                     paused = Ctx.Current.IsHome && Host.Scheduler != null && Host.Scheduler.Pause(true);   // 1.5: a Feladatütemező a gazdától; 2.3: az ütemezés csak az alap munkaterületé
-                    // a fenti mentés UTÁN: azt a külön folyamatban futó Letöltő készíti (3.6-ig)
                     wsLock = WorkspaceLock.Acquire(AppState.L.DlApp, TimeSpan.FromSeconds(5));
                     if (wsLock == null) return "{\"error\":\"Épp fut egy letöltés. Várd meg a végét, majd próbáld újra.\"}";
                     // 1. kibontás ideiglenes fájlokba (a mostani fájlokhoz még nem nyúlunk)

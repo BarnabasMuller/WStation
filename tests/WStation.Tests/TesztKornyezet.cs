@@ -34,7 +34,8 @@ namespace WStation.Tests
         {
             _ = Gyoker;   // a Guard gyökere beállítva
             var L = Layout.For(dir);
-            var ws = new WorkspaceContext(L);
+            // 3.5: az induláskori esedékes mentéshez már nem kell a Letöltő.exe; a rögzített 2.2.8-válaszok mentés nélküli mappából valók
+            var ws = new WorkspaceContext(L) { backupChecked = true };
             using (Ctx.Enter(ws))
             {
                 L.Ensure();

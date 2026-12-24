@@ -19,8 +19,10 @@ namespace WStation.Core.Download
         {
             if (home == null || string.IsNullOrEmpty(apiKey)) return 0;
             int sum = 0;
-            foreach (var dir in WorkspaceRegistry.Folders(home))
+            string err;
+            foreach (var w in WorkspaceRegistry.Peek(home, out err) ?? new List<WorkspaceInfo>())
             {
+                string dir = w.Folder;
                 if (WorkspaceGuard.Norm(Path.GetFullPath(dir)).Equals(WorkspaceGuard.Norm(Path.GetFullPath(own)), StringComparison.OrdinalIgnoreCase)) continue;
                 try
                 {

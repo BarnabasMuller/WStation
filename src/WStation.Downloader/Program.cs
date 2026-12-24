@@ -50,33 +50,48 @@ namespace WStation.Downloader
             }
             try { Console.Title = "Weather Underground adatletöltő"; } catch { }
 
-            // Mappaszerkezet: <programmappa>\data\ (CSV adatok), <programmappa>\appdata_letöltő\ (beállítások, napló, állapot)
-            string dir = AppDomain.CurrentDomain.BaseDirectory;
-            for (int i = 0; i + 1 < args.Length; i++)
-                if (args[i].Equals("--mappa", StringComparison.OrdinalIgnoreCase)) dir = Path.GetFullPath(args[i + 1]);
-            Guard.SetRoot(dir);   // innentől a program csak a saját mappájába írhat
-            var L = Layout.For(dir);
-            var opt = new DownloadOptions
+            Func<string, bool> van = k => args.Any(a => a.Equals(k, StringComparison.OrdinalIgnoreCase));
+            Func<string, string> ertek = k => { int i = Array.FindIndex(args, a => a.Equals(k, StringComparison.OrdinalIgnoreCase)); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; };
+
+            // Mappaszerkezet: <mappa>\data\ (CSV adatok), <mappa>\appdata_letöltő\ (beállítások, napló, állapot)
+            string mappa = ertek("--mappa"), munkaterulet = ertek("--munkaterulet");
+            string dir = mappa != null ? Path.GetFullPath(mappa) : AppDomain.CurrentDomain.BaseDirectory;
+            Guard.SetRoot(dir);   // innentől a program csak a saját mappájába (és a nyilvántartott munkaterületekbe) írhat
+            bool mentes = van("--mentes"), metar = van("--metar"), varj = !noWait;
+            Func<Layout, bool, int> egy = (l, alap) =>
             {
-                Handler = handler,
-                MetarOnly = args.Any(a => a.Equals("--metar", StringComparison.OrdinalIgnoreCase)),
-                Ask = noWait || Console.IsInputRedirected ? null : Ask,
-                Notify = Notify,
+                DownloadEngine engine = null;
+                engine = new DownloadEngine(l, SharedQuota.HomeOf(dir), new DownloadOptions
+                {
+                    Handler = handler, MetarOnly = metar, Notify = Notify,
+                    Ask = alap && !noWait && !Console.IsInputRedirected ? Ask : null,   // az első indítás kérdései: csak az alapnál
+                    Progress = (level, msg, line) => Print(level, line, engine.Lang),
+                });
+                // csak biztonsági mentés (esedékes, ill. --most: mindenképp)
+                if (mentes) return engine.BackupOnly(van("--most")).Code;
+                int k = engine.Run().Code;
+                if (alap && !engine.WaitAtEnd) varj = false;
+                return k;
             };
-            DownloadEngine engine = null;
-            opt.Progress = (level, msg, line) => Print(level, line, engine.Lang);
-            engine = new DownloadEngine(L, SharedQuota.HomeOf(dir), opt);
-            // csak biztonsági mentés (a Megjelenítő indítja: induláskor, ha esedékes, ill. „Mentés most”)
-            if (args.Any(a => a.Equals("--mentes", StringComparison.OrdinalIgnoreCase)))
-                return engine.BackupOnly(args.Any(a => a.Equals("--most", StringComparison.OrdinalIgnoreCase))).Code;
-            int code = engine.Run().Code;
-            if (!noWait && engine.WaitAtEnd && !Console.IsInputRedirected)
+            // munkaterület megadása nélkül mindegyik, az alappal kezdve (így fut a Feladatütemezőből is); a --mappa csak azt az egyet,
+            // a --mentes és a --metar magában csak az alapot jelenti
+            bool mind = munkaterulet != null || van("--mind") || (mappa == null && !mentes && !metar);
+            int code = mind ? DownloadBatch.Run(dir, munkaterulet, egy, (level, m) => Print(level, m, Nyelv(Layout.For(dir)))) : egy(Layout.For(dir), true);
+            if (mentes) return code;
+            if (varj && !Console.IsInputRedirected)
             {
                 Console.WriteLine();
                 Console.WriteLine("Nyomj Entert a kilépéshez...");
                 try { Console.ReadLine(); } catch { }
             }
             return code;
+        }
+
+        static string Nyelv(Layout l)
+        {
+            string v;
+            try { return File.Exists(l.DlIni) && Settings.ReadIni(l.DlIni).TryGetValue("Nyelv", out v) ? v : "hu"; }
+            catch (IOException) { return "hu"; }
         }
 
         static string Ask(string prompt)
@@ -99,23 +114,9 @@ namespace WStation.Downloader
             catch { }
         }
 
-        // Windows-értesítés (Windows 11-en a jobb alsó sarokban, az értesítési központba is bekerül)
         static void Notify(string title, string text)
         {
-            try
-            {
-                using (var ni = new System.Windows.Forms.NotifyIcon())
-                {
-                    try { ni.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath); }
-                    catch { ni.Icon = System.Drawing.SystemIcons.Information; }
-                    ni.Text = "WStation";
-                    ni.Visible = true;
-                    ni.ShowBalloonTip(15000, title.Length > 63 ? title.Substring(0, 63) : title, text.Length > 255 ? text.Substring(0, 255) : text, System.Windows.Forms.ToolTipIcon.Warning);
-                    var until = DateTime.Now.AddSeconds(8);
-                    while (DateTime.Now < until) { System.Windows.Forms.Application.DoEvents(); Thread.Sleep(100); }
-                    ni.Visible = false;
-                }
-            }
+            try { WindowsErtesites.Mutat(title, text); }
             catch (Exception ex) { Console.Error.WriteLine("Az értesítés nem jeleníthető meg: " + ex.Message); }
         }
     }

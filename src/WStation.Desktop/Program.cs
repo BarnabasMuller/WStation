@@ -92,6 +92,8 @@ namespace WStation.Desktop
                 return 5;
             }
             var L = ws.L;
+            // 3.5: kilépéskor (bármelyik úton) a futó letöltés megszakad; legfeljebb 5 másodpercig várunk, hogy a letöltött napok mentődjenek
+            AppDomain.CurrentDomain.ProcessExit += (s, e) => registry.StopDownloads(TimeSpan.FromSeconds(5));
             // 2.1: az (egyetlen, alap) munkaterület; a főszál a Main végéig benne marad (a felületi szál eseményei is ezt látják),
             // a szerver minden kérésnél (a kérés címében lévő munkaterületbe, 2.3), a háttérmunkák az induláskor belépnek (PLAN-3.0 6.2)
             using var wsScope = Ctx.Enter(ws);
