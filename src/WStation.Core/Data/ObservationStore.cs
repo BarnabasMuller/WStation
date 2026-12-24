@@ -820,10 +820,10 @@ namespace WStation.Core
         }
 
         /// <summary>Sorok bájtonként, a helyükkel; a memóriában egyszerre csak egy puffer van.</summary>
-        sealed class LineReader
+        internal sealed class LineReader
         {
             const int MaxLine = 1 << 20;   // ennél hosszabb „sor” csak sérült fájlban van
-            readonly FileStream fs; readonly long end;
+            readonly Stream fs; readonly long end;
             byte[] buf = new byte[1 << 16];
             int pos, len; long bufAt; int s, e;
             public long Start { get { return bufAt + s; } }
@@ -832,7 +832,7 @@ namespace WStation.Core
             public bool Terminated, CrLf;
             public ReadOnlySpan<byte> Line { get { return new ReadOnlySpan<byte>(buf, s, e - s); } }
 
-            public LineReader(FileStream f, long from, long to = long.MaxValue) { fs = f; bufAt = from; end = to; f.Position = from; }
+            public LineReader(Stream f, long from, long to = long.MaxValue) { fs = f; bufAt = from; end = to; f.Position = from; }
 
             public bool Next()
             {
