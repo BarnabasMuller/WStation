@@ -9,6 +9,7 @@ TERV*.md
 beallitasok.ini
 appdata_*/
 data/
+!/src/WStation.Core/Data/
 
 # szerkesztők, rendszer
 .vs/
