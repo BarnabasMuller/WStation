@@ -88,17 +88,17 @@ function renderIrrigation() {
   box.innerHTML =
     '<h3 class="sub-h">Mentett programok</h3>' +
     (c.programs.length ? '<table class="dtable"><tbody>' + c.programs.map((pg, i) => '<tr><td><b>' + ut(pg.name) + '</b></td><td>' + pgSummary(pg) + '</td><td>' +
-      c.schedules.filter(s => s.program === pg.id).length + ' időszak</td><td><button class="btn small" data-pedit="' + i + '">szerkeszt</button> <button class="btn small" data-pdel="' + i + '">×</button></td></tr>').join('') + '</tbody></table>'
+      c.schedules.filter(s => s.program === pg.id).length + ' időszak</td><td class="csakAdmin"><button class="btn small" data-pedit="' + i + '">szerkeszt</button> <button class="btn small" data-pdel="' + i + '">×</button></td></tr>').join('') + '</tbody></table>'
       : '<p class="muted">Még nincs mentett program. Pl. „Nyári gyep: H-Sze-P, 12 perc” vagy „Bokrok csepegtető: naponta 6 l”.</p>') +
     '<div class="irr-form" id="pgForm"></div>' +
-    '<div class="row2"><button class="btn" id="pgNew">+ Új program</button></div>' +
+    '<div class="row2 csakAdmin"><button class="btn" id="pgNew">+ Új program</button></div>' +
     '<h3 class="sub-h">Időszakok – mikor fut a program</h3>' +
-    (c.schedules.length ? '<table class="dtable"><thead><tr><th>Program</th><th>Érvényes</th><th>Most</th><th></th></tr></thead><tbody>' + c.schedules.map((sc, i) => {
+    (c.schedules.length ? '<table class="dtable"><thead><tr><th>Program</th><th>Érvényes</th><th>Most</th><th class="csakAdmin"></th></tr></thead><tbody>' + c.schedules.map((sc, i) => {
       const pg = c.programs.find(x => x.id === sc.program);
       const active = pg && (sc.yearly ? true : today >= sc.from && today <= sc.to) && (sc.yearly ? (sc.from <= sc.to ? today.slice(5) >= sc.from && today.slice(5) <= sc.to : today.slice(5) >= sc.from || today.slice(5) <= sc.to) : true);
-      return '<tr><td>' + (pg ? ut(pg.name) : '–') + '</td><td>' + scText(sc) + '</td><td>' + (active ? '<span class="tag ok">aktív</span>' : '<span class="muted">–</span>') + '</td><td><button class="btn small" data-sdel="' + i + '">×</button></td></tr>';
+      return '<tr><td>' + (pg ? ut(pg.name) : '–') + '</td><td>' + scText(sc) + '</td><td>' + (active ? '<span class="tag ok">aktív</span>' : '<span class="muted">–</span>') + '</td><td class="csakAdmin"><button class="btn small" data-sdel="' + i + '">×</button></td></tr>';
     }).join('') + '</tbody></table>' : '<p class="muted">Nincs időszak – a programok addig nem számítanak bele a mérlegbe.</p>') +
-    (c.programs.length ? '<div class="row2 irr-sched"><select class="sel" id="scProg">' + c.programs.map(pg => '<option class="ut" value="' + pg.id + '">' + esc(pg.name) + '</option>').join('') + '</select>' +
+    (c.programs.length ? '<div class="row2 irr-sched csakAdmin"><select class="sel" id="scProg">' + c.programs.map(pg => '<option class="ut" value="' + pg.id + '">' + esc(pg.name) + '</option>').join('') + '</select>' +
       '<label class="switch small"><input type="checkbox" id="scYearly"><span class="slider"></span><span>minden évben</span></label>' +
       '<span id="scDates"><input type="date" class="inp" id="scFrom" value="' + today + '"> – <input type="date" class="inp" id="scTo" value="' + DS.add(today, 30) + '"></span>' +
       '<span id="scMd" class="hidden"><input class="inp" id="scFromMd" placeholder="HH-NN" maxlength="5" style="width:70px" value="05-01"> – <input class="inp" id="scToMd" placeholder="HH-NN" maxlength="5" style="width:70px" value="09-30"></span>' +

@@ -33,6 +33,7 @@ namespace WStation.Desktop
             string webDir = null;
             bool browser = false, test = false, noOpen = false;
             int port = 0;
+            var role = Role.Admin;   // 4.2: --szerep nezo: a felület csak megnézésre (bemutatóhoz, próbához)
             for (int i = 0; i < args.Length; i++)
             {
                 string a = args[i].ToLowerInvariant();
@@ -43,6 +44,7 @@ namespace WStation.Desktop
                 else if (a == "--mappa" && i + 1 < args.Length) dir = Path.GetFullPath(args[++i]);
                 else if (a == "--web" && i + 1 < args.Length) webDir = Path.GetFullPath(args[++i]);
                 else if (a == "--port" && i + 1 < args.Length) int.TryParse(args[++i], out port);
+                else if (a == "--szerep" && i + 1 < args.Length) role = string.Equals(args[++i], "admin", StringComparison.OrdinalIgnoreCase) ? Role.Admin : Role.Nezo;   // elírva is a szűkebb
             }
 
             if (test)
@@ -113,7 +115,7 @@ namespace WStation.Desktop
             AppState.RefreshAsync(false);
 
             if (webDir != null) Langs.Dir = System.IO.Path.Combine(webDir, "lang");
-            var server = new Server { WebDir = webDir, Registry = registry };
+            var server = new Server { WebDir = webDir, Registry = registry, Auth = new DesktopTokenAuth(role) };
             try { server.Start(port); }
             catch (Exception ex)
             {

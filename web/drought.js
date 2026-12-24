@@ -171,6 +171,7 @@ function renderDrChips() {
   $('drChips').querySelectorAll('input').forEach(i => i.addEventListener('change', () => {
     profById(i.dataset.id).enabled = i.checked; saveDroughtConfig();
   }));
+  lockFields($('drChips'), 'input');
   $('drSoilName').textContent = c.soil.name;
 }
 
@@ -345,14 +346,14 @@ function renderWater() {
     return '<div class="card water-card"><h3>' + icon + ' ' + title + '</h3>' +
       '<div class="w-status ' + adv.cls + '">' + adv.status + '</div>' +
       '<ul class="w-lines">' + adv.lines.map(x => '<li>' + x + '</li>').join('') + '</ul>' +
-      '<details class="w-log"><summary>Locsoltam…</summary>' +
-      '<div class="w-form">' + (zoneOpts.length > 1 ? '<select class="sel w-zone">' + zoneOpts.map(o => '<option value="' + o[0] + '">' + esc(o[1]) + '</option>').join('') + '</select>' : '<input type="hidden" class="w-zone" value="' + zoneOpts[0][0] + '">') +
+      '<details class="w-log' + (logs.length ? '' : ' csakAdmin') + '"><summary>Locsoltam…</summary>' +
+      '<div class="w-form csakAdmin">' + (zoneOpts.length > 1 ? '<select class="sel w-zone">' + zoneOpts.map(o => '<option value="' + o[0] + '">' + esc(o[1]) + '</option>').join('') + '</select>' : '<input type="hidden" class="w-zone" value="' + zoneOpts[0][0] + '">') +
       '<input type="date" class="w-date" value="' + DS.today() + '">' +
       '<input type="number" class="w-amount" min="0" step="0.5" placeholder="mennyiség">' +
       // bokornál a liter egy bokorra értendő (a talajvíz-mérleg egy bokor gyökérzónáját számolja) – ezt a felirat is mondja (2.2.7.2)
       '<select class="sel w-unit">' + zoneOpts[0][2].map(u => '<option value="' + u + '">' + (u === 'l' && (profById(zoneOpts[0][0]) || {}).type === 'bokor' ? 'liter / bokor' : ({ mm: 'mm', perc: 'perc', l: 'liter' })[u]) + '</option>').join('') + '</select>' +
       '<button class="btn primary w-add" aria-label="' + esc(tf('Rögzítés – {name}', { name: trWhole(plainText(title)) })) + '">Rögzítés</button></div>' +
-      (logs.length ? '<div class="w-hist">' + logs.map(l => '<span>' + esc(l.date) + ': ' + num(l.amount, 1) + ' ' + (l.unit === 'l' && (profById(l.zone) || {}).type === 'bokor' ? 'l / bokor' : ({ mm: 'mm', perc: 'perc', l: 'l' })[l.unit]) + (ids.length > 1 ? ' (' + esc((profById(l.zone) || {}).name || '') + ')' : '') + ' <a href="#" data-del="' + l.i + '" title="Törlés">✕</a></span>').join('') + '</div>' : '') +
+      (logs.length ? '<div class="w-hist">' + logs.map(l => '<span>' + esc(l.date) + ': ' + num(l.amount, 1) + ' ' + (l.unit === 'l' && (profById(l.zone) || {}).type === 'bokor' ? 'l / bokor' : ({ mm: 'mm', perc: 'perc', l: 'l' })[l.unit]) + (ids.length > 1 ? ' (' + esc((profById(l.zone) || {}).name || '') + ')' : '') + ' <a href="#" class="csakAdmin" data-del="' + l.i + '" title="Törlés">✕</a></span>').join('') + '</div>' : '') +
       (logs.some(l => l.date > last(DR.date)) ? '<div class="w-note">⚠ Az adatok ' + esc(last(DR.date)) + '-ig tartanak: a későbbi locsolás a következő adatfrissítés után számít bele.</div>' : '') +
       '<div class="w-note">A rögzített locsolást a talajvíz-mérleg beszámítja.</div></details></div>';
   };
@@ -429,7 +430,7 @@ async function saveDroughtConfig(msg) {
 async function openHelp(q) {
   const c = DR.config;
   await getPresets();
-  const actions = (extra) => '<div class="modal-actions">' + (extra || '') + '<button class="btn" id="mreset">Szabványra visszaállít</button><button class="btn primary" id="mapply">Mentés</button></div>';
+  const actions = (extra) => '<div class="modal-actions csakAdmin">' + (extra || '') + '<button class="btn" id="mreset">Szabványra visszaállít</button><button class="btn primary" id="mapply">Mentés</button></div>';
   if (q === 'et0') {
     const cal = DR.cal.filter(m => m.ratio != null).map(m => '<tr><td>' + MONTHS_FULL[m.month - 1] + '</td><td>' + num(m.ratio, 2) + '</td><td>' + num(m.factor, 2) + '</td></tr>').join('');
     openModal('<h2>Referencia-párolgás (ET₀) és közös beállítások</h2>' + F_ET0 +
@@ -447,7 +448,7 @@ async function openHelp(q) {
   }
   if (q === 'soil') {
     openModal('<h2>Talaj és lefolyás</h2>' +
-      '<div class="preset-bar"><b>Talajtípus:</b>' + Object.entries(SOILS).map(([k, s]) => '<button class="btn soilbtn" data-s="' + k + '">' + esc(s.name.split(':')[0]) + '</button>').join('') + '</div>' +
+      '<div class="preset-bar csakAdmin"><b>Talajtípus:</b>' + Object.entries(SOILS).map(([k, s]) => '<button class="btn soilbtn" data-s="' + k + '">' + esc(s.name.split(':')[0]) + '</button>').join('') + '</div>' +
       '<h3>Talaj</h3><div id="ptab">' + paramTable(SOIL_PARAMS, c.soil, DR.defaults.soil) + '</div>' +
       '<h3>Lefolyás</h3>' + F_RUNOFF + '<div id="ptab2">' + paramTable(RUNOFF_PARAMS, c.runoff, DR.defaults.runoff) + '</div>' +
       presetBar('talaj') + actions());
@@ -649,7 +650,7 @@ async function openHelp2(q) {
     : { title: '🌡️ Hőösszeg (GDD) és vegetációs szakaszok', f: F_GDD, defs: GDD_PARAMS, obj: c.gdd, std: DR.defaults.gdd, kind: 'gdd' };
   const ms = q === 'gdd' ? '<h3>Mérföldkövek (5 °C feletti hőösszeg)</h3><p>Soronként: név = fokcelsiusnap. A kerti naplóba írt virágzásokból pontosíthatod őket.</p><textarea class="inp" id="msText" rows="5" style="width:100%">' + esc(c.gdd.milestones.map(m => m.name + ' = ' + m.gdd).join('\n')) + '</textarea><div class="perr" id="msErr"></div>' : '';
   openModal('<h2>' + conf.title + '</h2>' + conf.f + '<h3>Arányszámok</h3><div id="ptab">' + paramTable(conf.defs, conf.obj, conf.std) + '</div>' + ms +
-    presetBar(conf.kind) + '<div class="modal-actions"><button class="btn" id="mreset">Szabványra visszaállít</button><button class="btn primary" id="mapply">Mentés</button></div>');
+    presetBar(conf.kind) + '<div class="modal-actions csakAdmin"><button class="btn" id="mreset">Szabványra visszaállít</button><button class="btn primary" id="mapply">Mentés</button></div>');
   // mérföldkövek: minden nem üres sor „név = szám” legyen
   const parseMs = () => {
     const rows = $('msText').value.split('\n').map(l => l.trim()).filter(Boolean);

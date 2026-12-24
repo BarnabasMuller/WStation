@@ -112,8 +112,8 @@ async function openFx(key) {
   Object.keys(defs).forEach(k => { obj[k] = iniVal(ini, k); std[k] = iniVal(ini, k, 'defaults'); });
   html += '<h3>Paraméterek</h3><div id="fxTable">' + paramTable(defs, obj, std) + '</div>' +
     presetBar('fx_' + key) +
-    '<div class="row2"><button class="btn primary" id="mapply">Mentés</button><button class="btn" id="fxReset">Visszaállítás a szabványos értékekre</button><span class="pmsg" id="fxMsg"></span></div>' +
-    '<p class="hint">A Mentés után a program újraszámolja a statisztikákat (pár másodperc). A változás a Beállítások › Változásnapló-ban visszaállítható.</p>';
+    '<div class="row2 csakAdmin"><button class="btn primary" id="mapply">Mentés</button><button class="btn" id="fxReset">Visszaállítás a szabványos értékekre</button><span class="pmsg" id="fxMsg"></span></div>' +
+    '<p class="hint csakAdmin">A Mentés után a program újraszámolja a statisztikákat (pár másodperc). A változás a Beállítások › Változásnapló-ban visszaállítható.</p>';
   openModal(html);
   const root = () => $('fxTable');
   liveValidate(() => [[root(), defs]]);
@@ -174,7 +174,9 @@ async function renderSuspect(box) {
       '<span class="tag ' + (who === 'WU' ? 'mild' : 'ok') + '">' + (who === 'WU' ? 'WU jelöli' : 'a program jelöli') + '</span> ' + esc(text) + ' <b class="su-n" data-codes="' + codes.join(',') + '"></b>' +
       (ps ? '<div class="su-params" data-j="' + j + '">' + paramTable(Object.fromEntries(ps.map(p => [p[0], defs[p[0]]])), Object.fromEntries(ps.map(p => [p[0], iniVal(ini, p[0])])), Object.fromEntries(ps.map(p => [p[0], iniVal(ini, p[0], 'defaults')]))) + '</div>' : '') + '</div>').join('') +
     '<div class="su-sum" id="suSum"></div>' +
-    '<div class="row2"><button class="btn primary" id="suSave">Mentés</button><button class="btn" id="suReset">Szabványos értékek</button><span class="pmsg" id="suMsg"></span></div>';
+    '<div class="row2 csakAdmin"><button class="btn primary" id="suSave">Mentés</button><button class="btn" id="suReset">Szabványos értékek</button><span class="pmsg" id="suMsg"></span></div>';
+  lockFields(box, 'input, select');
+  if (!isAdmin()) return;   // a szabályok láthatók; a darabszám-előnézet a módosításhoz kell
   const collect = () => {
     const o = {};
     box.querySelectorAll('[data-su]').forEach(c => o[c.dataset.su] = c.checked);

@@ -18,11 +18,12 @@ namespace WStation.Core
     {
         // ================================================================== info
 
-        // csak ami ma értelmes: a szerep (S4) és a szervermód képességei később jönnek
+        // a felület ebből tudja, mit mutasson (PLAN-3.0 12.): a szerep és a gazda képességei; belépés nélkül a szerep üres
         public static string Info(ApiCall c)
         {
             var win = Host.Desktop;
-            var w = new JW().Obj().P("verzio", Api.Version).P("gazda", win != null ? "asztali" : "szerver");
+            var w = new JW().Obj().P("verzio", Api.Version).P("gazda", win != null ? "asztali" : "szerver")
+                .P("szerep", c.Role == Role.Admin ? "admin" : c.Role == Role.Nezo ? "nezo" : "");
             w.Key("kepessegek").Arr();
             if (win != null && win.HasWindow) w.Str("fajlablak");
             if (win != null) w.Str("mappanyitas").Str("frissites.helyi");

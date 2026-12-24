@@ -65,6 +65,8 @@ body {
 }
 button { font: inherit; }
 .hidden { display: none !important; }
+/* 4.2: néző szerepben a módosító vezérlők, és ami az adott gazdán (asztali / szerver) nincs meg – app.js applyRole() */
+.nezo .csakAdmin, .nincs { display: none !important; }
 
 /* fejléc */
 .topbar {

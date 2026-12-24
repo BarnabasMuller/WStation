@@ -269,8 +269,30 @@ function waitLoaded() {
   })();
   return wsLoadWait;
 }
+// ------------------------------------------------------------------ szerep és képességek (4.2, /api/sys/info)
+let ROLE = 'admin', CAPS = new Set();
+const isAdmin = () => ROLE === 'admin';
+const can = c => CAPS.has(c);
+// amit néző is küldhet (a RouteTable-lel teszt veti össze): a saját felületbeállításai és a munkaterület-választása
+const NEZO_POST = ['/api/ui', '/api/sys/workspaces/select'];
+// A módosító vezérlők a csakAdmin osztályt kapják (index.html, a kirajzolt részek), a CSS rejti el őket; a data-kepesseg a gazda képességéhez köt.
+function applyRole(info) {
+  ROLE = info.szerep === 'nezo' ? 'nezo' : 'admin';
+  CAPS = new Set(info.kepessegek || []);
+  document.documentElement.classList.toggle('nezo', !isAdmin());
+  applyCaps();
+}
+function applyCaps() { document.querySelectorAll('[data-kepesseg]').forEach(e => e.classList.toggle('nincs', !can(e.dataset.kepesseg))); }
+async function loadRole() {
+  try { applyRole(await api('/api/sys/info', { process: true })); }
+  catch (e) { console.error(e); }   // belépés nélkül ez is 401: a hibát a betöltés (start) mutatja
+}
+// nézőnél a mezők csak olvashatók (a paraméterablakok a képletek magyarázata miatt nézőként is megnyithatók)
+function lockFields(root, sel) { if (!isAdmin()) root.querySelectorAll(sel).forEach(e => { e.disabled = true; }); }
+
 // módosító kérés (a szerver csak a saját fejléccel fogadja el); a törzs a hívás pillanatában rögzül
 async function post(path, body, o) {
+  if (!isAdmin() && !NEZO_POST.includes(path.split('?')[0])) throw new Error('Ehhez rendszergazdai belépés kell.');
   const ep = wsEpoch, bound = !(o && o.process), url = apiUrl(path), data = body == null ? '' : JSON.stringify(body);
   if (bound) wsWrites++;
   try {
@@ -342,7 +364,7 @@ async function waitReady() {
     if (s.status !== 'loading' && s.status !== 'downloading') return s;
     const title = s.status === 'downloading' ? 'Új adatok letöltése…' : 'Adatok betöltése…';
     const dl = s.status === 'downloading';
-    if (!META) overlay('loading', title, esc(s.progress || ''), dl ? [{ label: 'Megszakítás', onClick: cancelDownload }] : null);
+    if (!META) overlay('loading', title, esc(s.progress || ''), dl && isAdmin() ? [{ label: 'Megszakítás', onClick: cancelDownload }] : null);
     else setBusy(dl ? 'Letöltés: ' + (s.progress || '…') : 'Betöltés…', dl);
     await sleep(400);
   }
@@ -360,6 +382,13 @@ function cancelDownload() { $('btnCancelDl').disabled = true; post('/api/refresh
 $('btnCancelDl').addEventListener('click', cancelDownload);
 
 function showProblem(s) {
+  // a néző nem tud letölteni, és a mappák útvonalát sem kapja meg
+  if (!isAdmin()) {
+    const again = [{ label: 'Újrapróbálás', primary: true, onClick: () => location.reload() }];
+    if (s.status === 'nodata') overlay('problem', 'Még nincs időjárás-adat', 'A méréseket a rendszergazda töltheti le.', again);
+    else overlay('problem', 'Hiba történt', esc(s.message || 'Ismeretlen hiba.'), again);
+    return;
+  }
   if (s.status === 'nodata') {
     const dl = s.hasDownloader;
     const msg = s.downloadSerial > 0 && !s.downloadOk ? '<b>' + esc(s.downloadMessage) + '</b>\n\n' : '';
@@ -452,7 +481,7 @@ function staleLimitMin() {
 }
 function loadSchedule() {
   // az ütemezés az alap munkaterületé; a többinél nincs (kézi frissítés): a sáv küszöbe mint kikapcsolt ütemezésnél
-  if (!wsIsBase()) { SCHED = { kind: 'off' }; return; }
+  if (!wsIsBase() || !isAdmin()) { SCHED = { kind: 'off' }; return; }
   api('/api/sys/schedule').then(x => { SCHED = x; if (META && TODAY) renderHeader(); }).catch(() => { });
 }
 function renderHeader() {
@@ -460,7 +489,7 @@ function renderHeader() {
   $('sub').textContent = META.station + (placeName() !== META.station ? ' · ' + placeName() : '') + ' · ' + tf('utolsó mérés: {when}', { when: dayLabel(Math.max(META.last, n.t || 0)) });
   const b = $('staleBanner');
   if (n.ageMin > staleLimitMin()) {
-    b.textContent = 'Az utolsó mérés ' + relTime(n.t) + ' készült (' + F.fullL.format(n.t) + '). Kattints a Frissítés gombra az új adatok letöltéséhez.';
+    b.textContent = 'Az utolsó mérés ' + relTime(n.t) + ' készült (' + F.fullL.format(n.t) + ').' + (isAdmin() ? ' Kattints a Frissítés gombra az új adatok letöltéséhez.' : '');
     b.classList.remove('hidden');
   } else b.classList.add('hidden');
 }
@@ -846,6 +875,7 @@ function updateSpan() {
 }
 
 async function onZoom() {
+  if (!chart) return;   // késleltetve fut: közben a grafikon megszűnhetett (téma- vagy fülváltás)
   updateSpan();
   const [a, b] = visibleRange();
   // az 5 perces saját képletek a látható ablak adatát kérik le: görgetés / nagyítás után újra kell rajzolni (2.2.7.2)
@@ -986,7 +1016,7 @@ document.querySelectorAll('#themeSeg button').forEach(b => b.addEventListener('c
 async function renderSettings() {
   if (META) {
     const m = META;
-    $('folders').innerHTML =
+    if (isAdmin()) $('folders').innerHTML =
       '<dt>' + (wsIsBase() ? 'Program' : 'A munkaterület mappája') + '</dt><dd><code>' + esc(m.baseDir || '') + '</code></dd>' +
       '<dt>Adatok</dt><dd><code>' + esc(m.dir) + '</code></dd>' +
       '<dt>CSV fájlok</dt><dd>' + m.files.map(esc).join(', ') + '</dd>';
@@ -1007,7 +1037,8 @@ $('btnExport').addEventListener('click', async () => {
   msg.className = 'msg'; msg.textContent = '';
   try {
     const raw = $('exportRaw').checked ? '?raw=1' : '';
-    const r = await post('/api/export' + raw);
+    // „mentés másként” ablak nélkül (böngészőben) és nézőként letöltésként jön
+    const r = isAdmin() && can('fajlablak') ? await post('/api/export' + raw) : { download: true };
     if (r.download) { downloadFrom('/api/export.csv' + raw); msg.className = 'msg ok'; msg.textContent = 'A böngésző letölti a fájlt.'; return; }
     if (r.saved) { msg.className = 'msg ok'; msg.textContent = 'Elmentve (' + r.rows + ' nap): ' + r.path; }
     else if (r.error) { msg.className = 'msg err'; msg.textContent = r.error; }
@@ -1034,6 +1065,7 @@ document.addEventListener('click', e => {
 
 async function init() {
   wsSnapshot();             // a felület kiinduló állapota, mielőtt bármi rajzolódna: munkaterület-váltáskor ide áll vissza
+  await loadRole();
   await loadWorkspaces();   // a legutóbb választott munkaterület nyílik; ha már nincs meg, az alap
   let ui; try { ui = await api('/api/ui'); } catch (e) { ui = {}; }
   setUi(ui);
@@ -1050,7 +1082,7 @@ function setUi(ui) {
 // a munkaterület nézetének felépítése (induláskor és váltáskor), a beállítások (UI), a téma és a nyelv után
 function enterView(tab) {
   if (typeof markOpen === 'function') markOpen();
-  syncWindUnitButtons(); syncUnitButtons(); wsMarks();
+  syncWindUnitButtons(); syncUnitButtons(); wsMarks(); applyCaps();   // a váltás a kiinduló állapotot állítja vissza
   showTab(tab, false);
   start();
   loadSchedule();

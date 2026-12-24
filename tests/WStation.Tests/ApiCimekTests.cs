@@ -571,7 +571,7 @@ namespace WStation.Tests
             ["F"] = "a TZ-ből épül (buildFormatters)", ["toastTimer"] = "a kiürítés leállítja", ["uiTimer"] = "a kiürítés leállítja", ["currentTab"] = "ugyanaz a fül marad nyitva",
             ["SERIES_INFO"] = "a grafikon építésekor töltődik újra", ["I18N"] = "a nyelv szótára", ["I18N_LANGS"] = "a program nyelvei", ["I18N_MO"] = "fordító figyelő", ["I18N_ARR"] = "a szótárból épül", ["VAR_LOOKUP"] = "a képletnyelv szavai",
             ["WORKSPACES"] = "a munkaterületek listája", ["WS_SWITCHING"] = "a váltás állapota", ["WS_WANT"] = "a váltás állapota", ["WS_BROKEN"] = "a nyilvántartás jelzése",
-            ["MODAL_OPENER"] = "a closeModal üríti", ["MODAL_DIRTY"] = "a closeModal üríti", ["MODAL_VALIDATE"] = "a closeModal üríti",
+            ["ROLE"] = "a bejelentkezésé, nem a munkaterületé (4.2)", ["CAPS"] = "a gazda képességei", ["MODAL_OPENER"] = "a closeModal üríti", ["MODAL_DIRTY"] = "a closeModal üríti", ["MODAL_VALIDATE"] = "a closeModal üríti",
         };
 
         [Fact]
@@ -589,6 +589,26 @@ namespace WStation.Tests
                     }
             }
             Assert.True(hiba.Count == 0, "Váltáskor nem ürül (onWsReset) és nincs indokolva: " + string.Join(", ", hiba));
+        }
+
+        [Fact]
+        public void A_felulet_nezoi_kivetelei_egyeznek_az_utvonaltablaval()
+        {
+            var js = Modulok().Single(m => m.Item1 == "app.js").Item2;
+            var lista = Regex.Matches(Regex.Match(js, @"const NEZO_POST = \[(.*?)\]").Groups[1].Value, "'/api/(.*?)'").Select(m => m.Groups[1].Value);
+            var tabla = RouteTable.All.Where(r => r.Method == "POST" && r.Role != Role.Admin).Select(r => r.Name.StartsWith("ws/") ? r.Name[3..] : r.Name);
+            Assert.Equal(tabla.OrderBy(x => x, StringComparer.Ordinal), lista.OrderBy(x => x, StringComparer.Ordinal));
+            // minden képességjel olyan, amit a sys/info adhat
+            var html = File.ReadAllText(Path.Combine(Gyoker(), "web", "index.html"));
+            foreach (Match m in Regex.Matches(html, "data-kepesseg=\"(.*?)\"")) Assert.Contains(m.Groups[1].Value, new[] { "fajlablak", "mappanyitas", "feladatutemezo", "ertesites.windows", "frissites.helyi" });
+        }
+
+        [Fact]
+        public void Az_info_a_szerepet_is_megadja()
+        {
+            var reg = Uj();
+            foreach (var (sz, nev) in new[] { (Role.Admin, "admin"), (Role.Nezo, "nezo"), (Role.Nyilvanos, "") })
+                Assert.Contains("\"szerep\":\"" + nev + "\"", ApiRouter.Handle(reg, "/api/sys/info", new System.Collections.Specialized.NameValueCollection(), "GET", null, sz).Text);
         }
 
         [Fact]

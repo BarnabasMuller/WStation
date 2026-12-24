@@ -7,6 +7,7 @@ const CL_NAMES = {
   'units.wind': 'Szél mértékegysége', 'units.pres': 'Légnyomás mértékegysége'
 };
 function logChange(area, key, from, to, revert) {
+  if (!isAdmin()) return Promise.resolve();   // a változásnapló a közös beállításoké; a néző a sajátját állítja
   return post('/api/changelog', [{ area, key, from: from == null ? null : String(from), to: to == null ? null : String(to), revert: revert || null }]).catch(() => { });
 }
 function logUi(key, from, to) {
@@ -84,7 +85,7 @@ async function applyLang() {
   buildFormatters();
   if (typeof applyI18n === 'function') {
     if (!applyLang._list) { applyLang._list = true; await i18nLoadList(); }
-    if (!DL_LANG_OK) {
+    if (!DL_LANG_OK && isAdmin()) {
       DL_LANG_OK = true;
       // a Letöltő nyelve kövesse a felületét (pl. a telepítőben választott nyelv után)
       api('/api/dlsettings').then(d => { if (d.hasIni && d.Nyelv !== lang()) post('/api/dlsettings', { Nyelv: lang() }).catch(() => { }); }).catch(() => { });
@@ -99,7 +100,7 @@ $('langSel').addEventListener('change', async e => {
   UI.lang = e.target.value; saveUi();
   logUi('lang', old, UI.lang);
   // a Letöltő üzenetei és riasztásai is ezen a nyelven szóljanak
-  api('/api/dlsettings').then(d => { if (d.hasIni) post('/api/dlsettings', { Nyelv: UI.lang }).catch(() => { }); }).catch(() => { });
+  if (isAdmin()) api('/api/dlsettings').then(d => { if (d.hasIni) post('/api/dlsettings', { Nyelv: UI.lang }).catch(() => { }); }).catch(() => { });
   await applyLang(); refreshView();
 });
 
@@ -231,7 +232,9 @@ $('bkSave').addEventListener('click', async () => {
 async function copyBackup(full) {
   const m = $('bkMsg'), q = full ? '?full=1' : ''; m.className = 'msg'; m.textContent = '';
   try {
-    const r = await post('/api/backup/copy' + q);
+    let r;
+    if (can('fajlablak')) r = await post('/api/backup/copy' + q);
+    else r = (await api('/api/backup')).last ? { download: true } : { error: 'Még nincs biztonsági mentés – előbb készíts egyet.' };
     if (r.download) { downloadFrom('/api/backup/latest.zip' + q); m.className = 'msg ok'; m.textContent = 'A böngésző letölti a legutóbbi mentést.'; }
     else if (r.saved) { m.className = 'msg ok'; m.textContent = '✔ Másolat elmentve: ' + r.path; }
     else if (r.error) { m.className = 'msg err'; m.textContent = '⚠ ' + r.error; }
@@ -338,6 +341,7 @@ async function revertChange(e) {
 
 // ------------------------------------------------------------------ frissítés-ellenőrzés
 async function checkUpdate() {
+  if (!isAdmin() || !can('frissites.helyi')) return;
   try {
     const u = await api('/api/sys/update', { process: true });
     const b = $('updateBanner');
@@ -456,8 +460,9 @@ async function renderMetar() {
 async function renderSettingsV2() {
   applyFont(); syncUnitButtons(); $('langSel').value = lang();
   renderWorkspaces();
+  if (!isAdmin()) return;   // a többi kártya nézőként nem látszik
   // az ütemezés csak az alap munkaterületé; a többinél a kártya a magyarázatot mutatja (wsMarks)
-  if (wsIsBase()) try { renderScheduleV2(await api('/api/sys/schedule')); } catch (e) { $('schedNow').textContent = 'nem lekérdezhető'; }
+  if (wsIsBase() && can('feladatutemezo')) try { renderScheduleV2(await api('/api/sys/schedule')); } catch (e) { $('schedNow').textContent = 'nem lekérdezhető'; }
   loadBackup(); loadChangelog(); renderPlace().catch(e => { $('placeBox').textContent = 'Nem tölthető be: ' + e.message; });
   renderMetar().catch(e => { $('metarBox').textContent = 'Nem tölthető be: ' + e.message; });
   if (typeof renderCalib === 'function') renderCalib();

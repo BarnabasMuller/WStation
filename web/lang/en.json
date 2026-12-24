@@ -1716,6 +1716,7 @@
   "Ez a cím ezt a műveletet nem fogadja": "This address does not accept this action",
   "Ehhez rendszergazdai belépés kell": "This requires an administrator login",
   "Még nincs biztonsági mentés – előbb készíts egyet": "There is no backup yet – create one first",
+  "A méréseket a rendszergazda töltheti le": "The administrator can download the readings",
   "Elértem a napi hívási limitet": "Reached the daily call limit",
   "elmentve a beállításfájlba": "saved in the settings file",
   "Előzmény": "History",

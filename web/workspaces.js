@@ -173,7 +173,7 @@ function renderWorkspaces() {
   $('wsList').innerHTML = '<table class="dtable"><tbody>' + WORKSPACES.map(w => '<tr><td><b class="notr">' + esc(wsName(w)) + '</b></td><td>' +
     (w.id === WS ? '<span class="tag ok">most ezt látod</span> ' : '') + (w.base ? '<span class="tag mild">alap</span>' : '') + '</td><td class="nowrap">' +
     (w.id !== WS ? '<button class="btn small" data-wsopen="' + w.id + '">' + T.open + '</button> ' : '') +
-    '<button class="btn small" data-wsren="' + w.id + '">' + T.ren + '</button>' + (w.base ? '' : ' <button class="btn small" data-wsdel="' + w.id + '">' + T.del + '</button>') + '</td></tr>').join('') + '</tbody></table>';
+    '<button class="btn small csakAdmin" data-wsren="' + w.id + '">' + T.ren + '</button>' + (w.base ? '' : ' <button class="btn small csakAdmin" data-wsdel="' + w.id + '">' + T.del + '</button>') + '</td></tr>').join('') + '</tbody></table>';
   $('wsList').querySelectorAll('[data-wsopen]').forEach(b => b.addEventListener('click', () => switchWorkspace(b.dataset.wsopen)));
   $('wsList').querySelectorAll('[data-wsren]').forEach(b => b.addEventListener('click', () => renameWorkspace(b.dataset.wsren)));
   $('wsList').querySelectorAll('[data-wsdel]').forEach(b => b.addEventListener('click', () => deleteWorkspace(b.dataset.wsdel)));

@@ -47,8 +47,8 @@
   <div class="actions">
     <label id="wsBox" class="ws-box hidden" title="Munkaterület: melyik állomás adatait látod"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg><select class="sel" id="wsSel" aria-label="Munkaterület"></select></label>
     <button id="btnTheme" class="icon-btn" title="Világos / sötét téma"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.39 5.39 0 0 1-4.4 2.26 5.4 5.4 0 0 1-3.14-9.8A9.3 9.3 0 0 0 12 3z"/></svg></button>
-    <div id="busy" class="busy hidden" role="status"><div class="mini-spin"></div><span id="busyText"></span><button class="btn small hidden" id="btnCancelDl" title="A letöltés leállítása – a már letöltött napok megmaradnak">Megszakítás</button></div>
-    <button id="btnRefresh" class="btn primary" title="Új adatok letöltése a Weather Undergroundról, majd megjelenítése">
+    <div id="busy" class="busy hidden" role="status"><div class="mini-spin"></div><span id="busyText"></span><button class="btn small hidden csakAdmin" id="btnCancelDl" title="A letöltés leállítása – a már letöltött napok megmaradnak">Megszakítás</button></div>
+    <button id="btnRefresh" class="btn primary csakAdmin" title="Új adatok letöltése a Weather Undergroundról, majd megjelenítése">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
       <span>Frissítés</span>
     </button>
@@ -114,7 +114,7 @@
     <div id="cal"></div>
     <div class="diary">
       <div class="panel-head"><h2 style="font-size:15px">📝 Kerti napló</h2></div>
-      <div class="row2 dform">
+      <div class="row2 dform csakAdmin">
         <input type="date" class="inp" id="dDate">
         <select class="sel" id="dTag"></select>
         <input class="inp" id="dText" placeholder="megjegyzés, pl. „virágzik a barack”" style="flex:1;min-width:220px">
@@ -233,7 +233,7 @@
         </div>
         <div id="advOut" class="adv"></div>
       </div>
-      <div class="card wide2">
+      <div class="card wide2 csakAdmin">
         <h3>Futás után: tanítsd a tanácsadót</h3>
         <div class="row2">
           <input class="inp" id="logWho" list="runNames" placeholder="ki futott?" aria-label="Ki futott?" style="width:160px;max-width:100%">
@@ -318,7 +318,7 @@
         <h2>Szárazság</h2>
         <button class="btn" id="drEt0" title="A párolgás képlete és a közös beállítások (napsugárzás-korrekció, szélmérő-magasság…)">☀️ Párolgás <span class="fx" aria-hidden="true">ƒx</span></button>
         <button class="btn" id="drSoil" title="Talajtípus és lefolyás">🟫 Talaj: <span id="drSoilName"></span> <span class="fx" aria-hidden="true">ƒx</span></button>
-        <button class="btn primary" id="drAdd">+ Új növény / cserép</button>
+        <button class="btn primary csakAdmin" id="drAdd">+ Új növény / cserép</button>
       </div>
       <div class="chips" id="drChips"></div>
       <div class="hint">FAO-56 talajvíz-mérleg növényzettípusonként. A kiszáradás azt mutatja, a gyökérzóna felvehető vizéből mennyi fogyott el. Öntözést csak akkor számol, ha rögzíted (fent, a Locsolási javaslat kártyáin: „Locsoltam…”), vagy ha egy öntözési programnak van érvényes időszaka (lent: Öntözési programok).</div>
@@ -389,11 +389,11 @@
       <div class="card">
         <h3>Munkaterületek</h3>
         <p>Több időjárás-állomásod van? Mindegyik külön munkaterület lehet, a saját méréseivel, naplóival és beállításaival. Ha legalább kettő van, a fejlécben válthatsz közöttük.</p>
-        <div id="wsList"></div>
-        <div class="row2"><button class="btn" id="wsNew">+ Új munkaterület…</button></div>
+        <div id="wsList" class="tablewrap"></div>
+        <div class="row2 csakAdmin"><button class="btn" id="wsNew">+ Új munkaterület…</button></div>
       </div>
 
-      <div class="card">
+      <div class="card csakAdmin">
         <h3>Helyszín</h3>
         <p>A hely neve, az időzóna és néhány helyfüggő érték. Az alapértékek a budaörsi állomáshoz valók.</p>
         <div id="placeBox"></div>
@@ -401,16 +401,16 @@
         <div class="msg" id="placeMsg" role="status"></div>
       </div>
 
-      <div class="card ws-card">
+      <div class="card ws-card csakAdmin">
         <h3>Riasztások (Windows-értesítés)</h3>
         <p>A Letöltő minden futáskor ellenőrzi – ütemezve akkor is szól, ha ez az ablak zárva van.</p>
         <p class="ws-note"><b>Ennél a munkaterületnél</b> nincs automatikus letöltés, ezért riasztás is csak akkor jöhet, amikor a Frissítés gombbal letöltesz.</p>
         <div id="alertBox"></div>
-        <div class="row2"><button class="btn primary" id="alertSave">Mentés</button><button class="btn" id="alertTest">Próba-értesítés</button></div>
+        <div class="row2"><button class="btn primary" id="alertSave">Mentés</button><button class="btn" id="alertTest" data-kepesseg="ertesites.windows">Próba-értesítés</button></div>
         <div class="msg" id="alertMsg"></div>
       </div>
 
-      <div class="card ws-card ws-only-base">
+      <div class="card ws-card ws-only-base csakAdmin" data-kepesseg="feladatutemezo">
         <h3>Automatikus letöltés</h3>
         <p class="ws-note">Az automatikus letöltés egyelőre csak az alap munkaterületnél állítható, mert a Windows Feladatütemezőjében egyetlen letöltési feladat van, és az az alap munkaterülethez tartozik. Itt a jobb felső Frissítés gombbal töltheted le az új méréseket.</p>
         <p>A Letöltő a háttérben, a Windows Feladatütemezőjével fut (akkor is, ha ez az ablak zárva van), és nem nyit ablakot.</p>
@@ -442,7 +442,7 @@
         <div class="msg" id="schedMsg"></div>
       </div>
 
-      <div class="card">
+      <div class="card csakAdmin">
         <h3>Felhőzet-ellenőrzés (METAR)</h3>
         <p>A program a saját mérésekből becsli a felhőzetet. Ez a rész – ha bekapcsolod – a legközelebbi repülőtér óránkénti
           jelentéseivel hasonlítja össze a becslést (NOAA Aviation Weather Center, ingyenes). Kikapcsolva vagy internet nélkül minden más ugyanúgy működik.</p>
@@ -450,7 +450,7 @@
         <div class="msg" id="metarMsg" role="status"></div>
       </div>
 
-      <div class="card">
+      <div class="card csakAdmin">
         <h3>Biztonsági mentés</h3>
         <p>Zip a mérésekről és az összes beállításról (presetek, kerti napló, futónapló is) az <code>appdata_letöltő\mentesek</code> mappába. A Letöltő minden futáskor, a Megjelenítő pedig induláskor ellenőrzi, esedékes-e – így ütemezett letöltés nélkül is működik.</p>
         <div class="row2">
@@ -460,10 +460,10 @@
           <span class="perr" id="bkErr"></span>
         </div>
         <p>Legutóbbi: <b id="bkLast">–</b></p>
-        <div class="row2"><button class="btn primary" id="bkSave">Beállítás mentése</button><button class="btn" id="bkNow">Biztonsági mentés készítése most</button><button class="btn" data-open="backup">Mentések mappa</button></div>
+        <div class="row2"><button class="btn primary" id="bkSave">Beállítás mentése</button><button class="btn" id="bkNow">Biztonsági mentés készítése most</button><button class="btn" data-open="backup" data-kepesseg="mappanyitas">Mentések mappa</button></div>
         <p class="hint">A mentések ugyanazon a lemezen vannak, mint a program: lemezhiba vagy a mappa törlése esetén ezek is elvesznek. Időnként tegyél egy másolatot pendrive-ra vagy a felhőbe.</p>
         <p class="hint">A másolatban nincs benne az API-kulcsod, így másnak is odaadható. Új gépre költözéshez a teljes másolat a kényelmesebb.</p>
-        <div class="row2"><button class="btn" id="bkCopy">Legutóbbi mentés másolása…</button><button class="btn" id="bkCopyFull">Teljes másolat (API-kulccsal)…</button><button class="btn" id="bkRestore">Visszaállítás mentésből…</button></div>
+        <div class="row2"><button class="btn" id="bkCopy">Legutóbbi mentés másolása…</button><button class="btn" id="bkCopyFull">Teljes másolat (API-kulccsal)…</button><button class="btn" id="bkRestore" data-kepesseg="fajlablak">Visszaállítás mentésből…</button></div>
         <div class="msg" id="bkMsg" role="status"></div>
       </div>
 
@@ -475,7 +475,7 @@
         <div class="msg" id="exportMsg"></div>
       </div>
 
-      <div class="card">
+      <div class="card csakAdmin" data-kepesseg="mappanyitas">
         <h3>Mappák</h3>
         <dl class="kv" id="folders"></dl>
         <div class="row2">
@@ -486,17 +486,17 @@
         <div class="hint">Biztonság: a program csak ebbe a mappába ír (kivétel: az asztali parancsikon és az ütemezett feladat, amit a telepítő hoz létre, valamint az Excel-export, amelynek helyét te választod).</div>
       </div>
 
-      <div class="card wide">
+      <div class="card wide csakAdmin">
         <h3>Csapadékmérő-kalibráció</h3>
         <div id="calCard"></div>
       </div>
 
-      <div class="card wide">
+      <div class="card wide csakAdmin">
         <h3>Gyanús mérések <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:500">– mit jelöljön a WU és mit a program</span></h3>
         <div id="suCard"></div>
       </div>
 
-      <div class="card wide">
+      <div class="card wide csakAdmin">
         <h3>Változásnapló <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:500">– mikor mit állítottál át</span></h3>
         <div class="row2"><input class="inp" id="clFilter" placeholder="szűrés (pl. gyep, Kc, nyelv)" style="flex:1;min-width:220px"></div>
         <div id="clList" class="tablewrap short"></div>
