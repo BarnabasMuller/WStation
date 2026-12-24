@@ -246,25 +246,7 @@ namespace WStation.Core
 
     static class Loader
     {
-        const int CacheVersion = 4;   // 4: soronkénti forrásfájl, állomás-koordináták
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
-
-        class RawRow
-        {
-            public long T;
-            public sbyte Qc;
-            public float[] V;
-            public int Prio;
-            public short Src;   // a forrásfájl indexe a manifesztben
-            public string St;
-        }
-
-        class FileInfoRec
-        {
-            public string Name;
-            public long Length;
-            public long Ticks;
-        }
 
         public static Dataset Load(Layout L, Settings s, Action<string> progress)
         {
@@ -287,113 +269,22 @@ namespace WStation.Core
             var manifest = obsFiles.Select(f =>
             {
                 var fi = new FileInfo(f);
-                return new FileInfoRec { Name = fi.Name, Length = fi.Length, Ticks = fi.LastWriteTimeUtc.Ticks };
+                return new ObservationCache.Source { Name = fi.Name, Length = fi.Length, Ticks = fi.LastWriteTimeUtc.Ticks };
             }).ToList();
             ds.Files = manifest.Select(m => m.Name).ToList();
 
-            string cacheDir = L.Cache;
-            string cachePath = Path.Combine(cacheDir, "meresek.bin");
-            List<FileInfoRec> cachedManifest;
-            string cachedStation;
-            double cachedLat, cachedLon;
-            RawRow[] cached = ReadCache(cachePath, out cachedManifest, out cachedStation, out cachedLat, out cachedLon, ds);
-
-            string wantStation = s.StationId;
-            bool stationOk = cached != null && (wantStation.Length == 0 || string.Equals(cachedStation, wantStation, StringComparison.OrdinalIgnoreCase));
-            List<RawRow> rows;
-            string station = cachedStation;
-            // azonos időpontnál az újabb fájl nyer: prioritás = a fájl helye módosítási idő szerint
+            // azonos időpontnál az újabb fájl nyer: rang = a fájl helye módosítási idő szerint
             var rank = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             { int k = 1; foreach (var m in manifest.OrderBy(x => x.Ticks)) rank[m.Name] = k++; }
-            int cachedUniq = 0;
 
-            if (stationOk && SameManifest(cachedManifest, manifest))
+            string cacheDir = L.Cache;
+            string cachePath = Path.Combine(cacheDir, "meresek.bin");
+            ObservationTable table;
+            try { using (var cache = ObservationCache.Open(cachePath)) table = ReadRows(ds, s, dir, manifest, rank, cache, progress); }
+            catch (Exception ex) when (ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException)
             {
-                rows = cached.ToList();
-                foreach (var r in rows) r.Prio = rank[manifest[r.Src].Name];
-                ds.FromCache = true;
-            }
-            else
-            {
-                // csak a megváltozott / új fájlokat dolgozzuk fel; a cache-ből csak a változatlan fájlok sorai maradnak meg
-                // (így egy CSV-ből kitörölt sor a cache-ből is eltűnik); ha fájl tűnt el, teljes újraépítés
-                bool anyRemoved = cachedManifest != null && cachedManifest.Any(c => !manifest.Any(m => m.Name.Equals(c.Name, StringComparison.OrdinalIgnoreCase)));
-                bool incremental = stationOk && !anyRemoved;
-                Func<FileInfoRec, bool> unchanged = m => cachedManifest != null && cachedManifest.Any(c => c.Name.Equals(m.Name, StringComparison.OrdinalIgnoreCase) && c.Length == m.Length && c.Ticks == m.Ticks);
-                var toParse = manifest.Where(m => !incremental || !unchanged(m)).ToList();
-
-                var parsed = new List<RawRow>();
-                var stationCount = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-                foreach (var m in toParse.OrderBy(x => x.Ticks))
-                {
-                    if (progress != null) progress("Beolvasás: " + m.Name);
-                    int from = parsed.Count;
-                    ParseObsFile(Path.Combine(dir, m.Name), rank[m.Name], parsed, stationCount, ds);
-                    short src = (short)manifest.IndexOf(m);
-                    for (int i = from; i < parsed.Count; i++) parsed[i].Src = src;
-                }
-                ds.ParsedRows = parsed.Count;
-
-                // állomás: a letöltő beállítása, különben a leggyakoribb
-                if (!incremental || string.IsNullOrEmpty(station))
-                    station = wantStation.Length > 0 ? wantStation
-                        : stationCount.Count > 0 ? stationCount.OrderByDescending(kv => kv.Value).First().Key : "";
-                if (stationCount.Count > 1)
-                    ds.Warnings.Add("A CSV-kben több állomás adata is van, csak ezt mutatom: " + station);
-
-                rows = new List<RawRow>();
-                if (stationOk) cachedUniq = cached.Select(r => r.T).Distinct().Count();
-                if (incremental)
-                {
-                    // a cache sorainak forrásindexe a régi manifeszt szerint van: átszámozzuk az újra
-                    var keepIdx = new Dictionary<int, short>();
-                    for (int i = 0; i < cachedManifest.Count; i++)
-                    {
-                        var m = manifest.FirstOrDefault(x => x.Name.Equals(cachedManifest[i].Name, StringComparison.OrdinalIgnoreCase));
-                        if (m != null && unchanged(m)) keepIdx[i] = (short)manifest.IndexOf(m);
-                    }
-                    foreach (var r in cached)
-                    {
-                        short ni;
-                        if (!keepIdx.TryGetValue(r.Src, out ni)) continue;
-                        r.Src = ni; r.Prio = rank[manifest[ni].Name];
-                        rows.Add(r);
-                    }
-                    if (double.IsNaN(ds.Lat)) { ds.Lat = cachedLat; ds.Lon = cachedLon; }
-                }
-                foreach (var r in parsed)
-                    if (station.Length == 0 || string.Equals(r.St, station, StringComparison.OrdinalIgnoreCase)) rows.Add(r);
-                if (rows.Count == 0 && parsed.Count > 0)
-                    ds.Warnings.Add("A beallitasok.ini állomása (" + station + ") nem szerepel a CSV-kben.");
-            }
-            if (ds.FromCache) { ds.Lat = cachedLat; ds.Lon = cachedLon; }
-
-            ds.Station = station ?? "";
-
-            // rendezés + duplikátumszűrés epoch szerint: azonos epochnál a nagyobb prioritás (újabb fájl) nyer
-            rows.Sort((a, b) => a.T != b.T ? a.T.CompareTo(b.T) : b.Prio.CompareTo(a.Prio));
-            var uniq = new List<RawRow>(rows.Count);
-            int dup = 0;
-            foreach (var r in rows)
-            {
-                if (uniq.Count > 0 && uniq[uniq.Count - 1].T == r.T) { dup++; continue; }
-                uniq.Add(r);
-            }
-            ds.DuplicateRows = dup;
-            if (!ds.FromCache) ds.NewRows = Math.Max(0, uniq.Count - cachedUniq);
-
-            ds.N = uniq.Count;
-            ds.T = new long[ds.N];
-            ds.Qc = new sbyte[ds.N];
-            ds.C = new float[Col.Count][];
-            for (int c = 0; c < Col.Count; c++) ds.C[c] = new float[ds.N];
-            for (int i = 0; i < ds.N; i++)
-            {
-                var r = uniq[i];
-                ds.T[i] = r.T;
-                ds.Qc[i] = r.Qc;
-                for (int c = 0; c < Col.Count; c++) ds.C[c][i] = r.V[c];
-                r.Prio = 0;
+                ds.Warnings.Add("A cache sérült, újraépítem (" + ex.Message + ").");
+                table = ReadRows(ds, s, dir, manifest, rank, null, progress);
             }
 
             if (!ds.FromCache)
@@ -401,10 +292,13 @@ namespace WStation.Core
                 try
                 {
                     Guard.CreateDirectory(cacheDir);
-                    WriteCache(cachePath, manifest, ds.Station, ds.Lat, ds.Lon, rows);   // duplikátumszűrés előtt: fájlonként cserélhető
+                    ObservationCache.Write(cachePath, manifest, ds.Station, ds.Lat, ds.Lon, table);   // duplikátumszűrés előtt: fájlonként cserélhető
                 }
                 catch (Exception ex) { ds.Warnings.Add("A cache nem menthető (" + ex.Message + "), a program enélkül is működik."); }
             }
+            int cachedRows = ds.NewRows;
+            ds.DuplicateRows = table.MoveTo(ds, i => rank[manifest[i].Name]);
+            ds.NewRows = ds.FromCache ? 0 : Math.Max(0, ds.N - cachedRows);
 
             if (progress != null) progress("Feldolgozás...");
             Process(ds, s);
@@ -412,6 +306,67 @@ namespace WStation.Core
             ds.LoadMs = sw.ElapsedMilliseconds;
             ds.LoadedAt = Clock.Now;
             return ds;
+        }
+
+        /// <summary>
+        /// A sorok a gyorsítótárból és a CSV-kből: csak a megváltozott / új fájlokat dolgozza fel; a gyorsítótárból csak a változatlan fájlok sorai
+        /// maradnak meg (így egy CSV-ből kitörölt sor onnan is eltűnik); ha fájl tűnt el, teljes újraépítés. A gyorsítótár hibája kivétel, még
+        /// azelőtt, hogy az adathalmaz változna. A <c>ds.NewRows</c>-ban átmenetileg a gyorsítótár egyedi időpontjainak száma van.
+        /// </summary>
+        static ObservationTable ReadRows(Dataset ds, Settings s, string dir, List<ObservationCache.Source> manifest, Dictionary<string, int> rank, ObservationCache cache, Action<string> progress)
+        {
+            string want = s.StationId;
+            if (cache != null && want.Length > 0 && !string.Equals(cache.Station, want, StringComparison.OrdinalIgnoreCase)) cache = null;
+            Func<ObservationCache.Source, int> now = c => manifest.FindIndex(m => m.Name.Equals(c.Name, StringComparison.OrdinalIgnoreCase));
+            Func<ObservationCache.Source, int> same = c => { int i = now(c); return i >= 0 && manifest[i].Length == c.Length && manifest[i].Ticks == c.Ticks ? i : -1; };
+
+            var table = new ObservationTable();
+            var kept = new HashSet<int>();
+            int cachedUniq = cache == null ? 0 : Unique(cache.T);
+            bool incremental = cache != null && cache.Manifest.All(c => now(c) >= 0);
+            if (incremental)
+            {
+                cache.ReadInto(table, i => same(cache.Manifest[i]));
+                foreach (var c in cache.Manifest) if (same(c) >= 0) kept.Add(same(c));
+            }
+            ds.NewRows = cachedUniq;
+            ds.FromCache = incremental && kept.Count == manifest.Count;
+            string station = cache != null ? cache.Station : "";
+            if (!ds.FromCache)
+            {
+                int from = table.N;
+                foreach (var m in manifest.Where((m, i) => !kept.Contains(i)).OrderBy(x => x.Ticks))
+                {
+                    if (progress != null) progress("Beolvasás: " + m.Name);
+                    ParseObsFile(Path.Combine(dir, m.Name), manifest.IndexOf(m), table, ds);
+                }
+                ds.ParsedRows = table.N - from;
+
+                // állomás: a letöltő beállítása, különben a leggyakoribb
+                var count = new int[table.Stations.Count];
+                for (int i = from; i < table.N; i++) count[table.St[i]]++;
+                int used = count.Count(x => x > 0);
+                if (!incremental || string.IsNullOrEmpty(station))
+                    station = want.Length > 0 ? want : used > 0 ? table.Stations[Array.IndexOf(count, count.Max())] : "";
+                if (used > 1) ds.Warnings.Add("A CSV-kben több állomás adata is van, csak ezt mutatom: " + station);
+                if (station.Length > 0 && ds.ParsedRows > 0)
+                {
+                    int id = table.Stations.FindIndex(x => string.Equals(x, station, StringComparison.OrdinalIgnoreCase));
+                    if (used > 1 || count[Math.Max(0, id)] == 0 || id < 0) table.Keep(i => table.St[i] < 0 || table.St[i] == id);
+                }
+                if (table.N == 0 && ds.ParsedRows > 0)
+                    ds.Warnings.Add("A beallitasok.ini állomása (" + station + ") nem szerepel a CSV-kben.");
+            }
+            if (incremental && double.IsNaN(ds.Lat)) { ds.Lat = cache.Lat; ds.Lon = cache.Lon; }
+            ds.Station = station ?? "";
+            return table;
+        }
+
+        static int Unique(long[] t)
+        {
+            bool ordered = true;
+            for (int i = 1; i < t.Length && ordered; i++) ordered = t[i] > t[i - 1];
+            return ordered ? t.Length : new HashSet<long>(t).Count;
         }
 
         // fejléc alapján: "obs" részletes mérés, "cur" pillanatnyi állapot, null egyéb
@@ -435,7 +390,7 @@ namespace WStation.Core
             return null;
         }
 
-        static char Delim(string header)
+        internal static char Delim(string header)
         {
             int sc = header.Count(c => c == ';'), cc = header.Count(c => c == ','), tc = header.Count(c => c == '\t');
             if (tc > sc && tc > cc) return '\t';
@@ -460,61 +415,22 @@ namespace WStation.Core
             }
         }
 
-        static void ParseObsFile(string path, int prio, List<RawRow> outRows, Dictionary<string, int> stationCount, Dataset ds)
+        static void ParseObsFile(string path, int source, ObservationTable table, Dataset ds)
         {
-            string text;
-            try { text = ReadAllShared(path); }
-            catch (Exception ex) { ds.Warnings.Add(Path.GetFileName(path) + " nem olvasható: " + ex.Message); return; }
-            text = text.TrimStart('﻿');
-            int nl = text.IndexOf('\n');
-            if (nl < 0) return;
-            string header = text.Substring(0, nl).TrimEnd('\r');
-            char d = Delim(header);
-            bool decComma = d != ',';
-            var hcols = SplitLine(header, d);
-            var idx = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-            for (int i = 0; i < hcols.Count; i++) idx[hcols[i].Trim()] = i;
-            int iEpoch = idx["epoch"], iSt = idx.ContainsKey("stationID") ? idx["stationID"] : -1;
-            int iQc = idx.ContainsKey("qcStatus") ? idx["qcStatus"] : -1;
-            int iLat = idx.ContainsKey("lat") ? idx["lat"] : -1, iLon = idx.ContainsKey("lon") ? idx["lon"] : -1;
-            var map = new int[Col.Count];
-            for (int c = 0; c < Col.Count; c++) { int k; map[c] = idx.TryGetValue(Col.Names[c], out k) ? k : -1; }
-
-            string want = ds.Station; // üres: még nem tudjuk
-            int bad = 0, pos = nl + 1;
-            while (pos < text.Length)
+            int from = table.N;
+            var csv = new ObservationCsv(table, source);
+            try { csv.Read(path); }
+            catch (Exception ex)
             {
-                int end = text.IndexOf('\n', pos);
-                if (end < 0) end = text.Length;
-                string line = text.Substring(pos, end - pos).TrimEnd('\r');
-                pos = end + 1;
-                if (line.Length == 0) continue;
-                var f = line.IndexOf('"') >= 0 ? SplitLine(line, d) : new List<string>(line.Split(d));
-                long t;
-                if (f.Count <= iEpoch || !long.TryParse(f[iEpoch].Trim(), NumberStyles.Integer, Inv, out t)) { bad++; continue; }
-                string st = iSt >= 0 && iSt < f.Count ? f[iSt].Trim() : "";
-                int cnt;
-                stationCount.TryGetValue(st, out cnt);
-                stationCount[st] = cnt + 1;
-                var r = new RawRow { T = t, Prio = prio, V = new float[Col.Count], Qc = 1 };
-                for (int c = 0; c < Col.Count; c++)
-                {
-                    int k = map[c];
-                    r.V[c] = k >= 0 && k < f.Count ? ParseF(f[k], decComma) : float.NaN;
-                }
-                if (iQc >= 0 && iQc < f.Count)
-                {
-                    int q;
-                    if (int.TryParse(f[iQc].Trim(), NumberStyles.Integer, Inv, out q)) r.Qc = (sbyte)Math.Max(-1, Math.Min(1, q));
-                }
-                if (double.IsNaN(ds.Lat) && iLat >= 0 && iLat < f.Count) { ds.Lat = ParseF(f[iLat], decComma); ds.Lon = ParseF(f[iLon], decComma); }
-                r.St = st;
-                outRows.Add(r);
+                table.N = from;   // félig olvasott fájlból semmi
+                ds.Warnings.Add(Path.GetFileName(path) + " nem olvasható: " + ex.Message);
+                return;
             }
-            if (bad > 0) ds.Warnings.Add(Path.GetFileName(path) + ": " + bad + " értelmezhetetlen sor kihagyva.");
+            if (double.IsNaN(ds.Lat)) { ds.Lat = csv.Lat; ds.Lon = csv.Lon; }
+            if (csv.Bad > 0) ds.Warnings.Add(Path.GetFileName(path) + ": " + csv.Bad + " értelmezhetetlen sor kihagyva.");
         }
 
-        static float ParseF(string s, bool decComma)
+        internal static float ParseF(string s, bool decComma)
         {
             s = s.Trim();
             if (s.Length == 0) return float.NaN;
@@ -523,7 +439,7 @@ namespace WStation.Core
             return double.TryParse(s, NumberStyles.Float, Inv, out v) ? (float)v : float.NaN;
         }
 
-        static List<string> SplitLine(string line, char d)
+        internal static List<string> SplitLine(string line, char d)
         {
             var res = new List<string>();
             var sb = new StringBuilder();
@@ -542,105 +458,6 @@ namespace WStation.Core
             }
             res.Add(sb.ToString());
             return res;
-        }
-
-        static bool SameManifest(List<FileInfoRec> a, List<FileInfoRec> b)
-        {
-            if (a == null || a.Count != b.Count) return false;
-            for (int i = 0; i < a.Count; i++)
-            {
-                var x = b.FirstOrDefault(m => m.Name.Equals(a[i].Name, StringComparison.OrdinalIgnoreCase));
-                if (x == null || x.Length != a[i].Length || x.Ticks != a[i].Ticks) return false;
-            }
-            return true;
-        }
-
-        static RawRow[] ReadCache(string path, out List<FileInfoRec> manifest, out string station, out double lat, out double lon, Dataset ds)
-        {
-            manifest = null; station = null; lat = double.NaN; lon = double.NaN;
-            if (!File.Exists(path)) return null;
-            try
-            {
-                using (var br = new BinaryReader(File.OpenRead(path), Encoding.UTF8))
-                {
-                    if (br.ReadInt32() != 0x4A4F4449 || br.ReadInt32() != CacheVersion) return null;
-                    station = br.ReadString();
-                    lat = br.ReadDouble(); lon = br.ReadDouble();
-                    int mc = br.ReadInt32();
-                    manifest = new List<FileInfoRec>();
-                    for (int i = 0; i < mc; i++) manifest.Add(new FileInfoRec { Name = br.ReadString(), Length = br.ReadInt64(), Ticks = br.ReadInt64() });
-                    int n = br.ReadInt32(), cols = br.ReadInt32();
-                    if (cols != Col.Count) return null;
-                    var T = ReadLongs(br, n);
-                    var qc = br.ReadBytes(n);
-                    var srcb = br.ReadBytes(n * 2);
-                    if (srcb.Length != n * 2) throw new EndOfStreamException();
-                    var src = new short[n]; Buffer.BlockCopy(srcb, 0, src, 0, srcb.Length);
-                    var data = new float[cols][];
-                    for (int c = 0; c < cols; c++) data[c] = ReadFloats(br, n);
-                    var rows = new RawRow[n];
-                    for (int i = 0; i < n; i++)
-                    {
-                        var v = new float[cols];
-                        for (int c = 0; c < cols; c++) v[c] = data[c][i];
-                        rows[i] = new RawRow { T = T[i], Qc = (sbyte)qc[i], V = v, Prio = 0, Src = src[i] };
-                        if (src[i] < 0 || src[i] >= mc) return null;
-                    }
-                    return rows;
-                }
-            }
-            catch (Exception ex)
-            {
-                ds.Warnings.Add("A cache sérült, újraépítem (" + ex.Message + ").");
-                manifest = null; station = null;
-                return null;
-            }
-        }
-
-        static void WriteCache(string path, List<FileInfoRec> manifest, string station, double lat, double lon, List<RawRow> rows)
-        {
-            string tmp = path + ".tmp";
-            using (var bw = new BinaryWriter(Guard.Create(tmp), Encoding.UTF8))
-            {
-                bw.Write(0x4A4F4449); bw.Write(CacheVersion);
-                bw.Write(station ?? "");
-                bw.Write(lat); bw.Write(lon);
-                bw.Write(manifest.Count);
-                foreach (var m in manifest) { bw.Write(m.Name); bw.Write(m.Length); bw.Write(m.Ticks); }
-                int n = rows.Count;
-                bw.Write(n); bw.Write(Col.Count);
-                var T = new long[n];
-                var qc = new byte[n];
-                for (int i = 0; i < n; i++) { T[i] = rows[i].T; qc[i] = (byte)rows[i].Qc; }
-                var tb = new byte[n * 8]; Buffer.BlockCopy(T, 0, tb, 0, tb.Length); bw.Write(tb);
-                bw.Write(qc);
-                var src = new short[n];
-                for (int i = 0; i < n; i++) src[i] = rows[i].Src;
-                var sb2 = new byte[n * 2]; Buffer.BlockCopy(src, 0, sb2, 0, sb2.Length); bw.Write(sb2);
-                var col = new float[n];
-                var cb = new byte[n * 4];
-                for (int c = 0; c < Col.Count; c++)
-                {
-                    for (int i = 0; i < n; i++) col[i] = rows[i].V[c];
-                    Buffer.BlockCopy(col, 0, cb, 0, cb.Length);
-                    bw.Write(cb);
-                }
-            }
-            Guard.ReplaceRetry(tmp, path);
-        }
-
-        static long[] ReadLongs(BinaryReader br, int n)
-        {
-            var b = br.ReadBytes(n * 8);
-            if (b.Length != n * 8) throw new EndOfStreamException();
-            var r = new long[n]; Buffer.BlockCopy(b, 0, r, 0, b.Length); return r;
-        }
-
-        static float[] ReadFloats(BinaryReader br, int n)
-        {
-            var b = br.ReadBytes(n * 4);
-            if (b.Length != n * 4) throw new EndOfStreamException();
-            var r = new float[n]; Buffer.BlockCopy(b, 0, r, 0, b.Length); return r;
         }
 
         // ------------------------------------------------------------------ feldolgozás
