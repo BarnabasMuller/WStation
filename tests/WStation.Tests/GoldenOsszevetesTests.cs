@@ -258,7 +258,9 @@ namespace WStation.Tests
                 if (registry != null) return registry;
                 Assert.True(Egyezik || !OperatingSystem.IsWindows(), Uzenet);
                 var r = new WorkspaceRegistry(Mappa);
-                var w = r.Open(WorkspaceRegistry.BaseId);
+                var w = r.Open(WorkspaceRegistry.BaseId, load: false);
+                w.backupChecked = true;   // 3.5: a rögzített válaszok mentés nélküli mappából valók (a mentéshez már nem kell a Letöltő.exe)
+                using (Ctx.Enter(w)) { w.L.Ensure(); AppState.RefreshAsync(false); }
                 for (int i = 0; i < 1200 && w.Status == "loading"; i++) Thread.Sleep(100);
                 Assert.True(w.Status == "ready", "A mintaadat nem töltődött be: " + w.Status + " – " + w.Message);
                 Thread.Sleep(500);   // az induláskori mentés-ellenőrzés (háttérszál) fusson le, mielőtt hívni kezdünk – mint a rögzítőben

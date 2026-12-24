@@ -61,7 +61,7 @@ namespace WStation.Downloader
             Func<Layout, bool, int> egy = (l, alap) =>
             {
                 DownloadEngine engine = null;
-                engine = new DownloadEngine(l, SharedQuota.HomeOf(l.Base == Layout.For(dir).Base ? l.Base : dir), new DownloadOptions
+                engine = new DownloadEngine(l, SharedQuota.HomeOf(dir), new DownloadOptions
                 {
                     Handler = handler, MetarOnly = metar, Notify = Notify,
                     Ask = alap && !noWait && !Console.IsInputRedirected ? Ask : null,   // az első indítás kérdései: csak az alapnál
@@ -76,7 +76,7 @@ namespace WStation.Downloader
             // munkaterület megadása nélkül mindegyik, az alappal kezdve (így fut a Feladatütemezőből is); a --mappa csak azt az egyet,
             // a --mentes és a --metar magában csak az alapot jelenti
             bool mind = munkaterulet != null || van("--mind") || (mappa == null && !mentes && !metar);
-            int code = mind ? DownloadBatch.Run(dir, munkaterulet, egy, (level, m) => Print(level, m, "hu")) : egy(Layout.For(dir), true);
+            int code = mind ? DownloadBatch.Run(dir, munkaterulet, egy, (level, m) => Print(level, m, Nyelv(Layout.For(dir)))) : egy(Layout.For(dir), true);
             if (mentes) return code;
             if (varj && !Console.IsInputRedirected)
             {
@@ -85,6 +85,13 @@ namespace WStation.Downloader
                 try { Console.ReadLine(); } catch { }
             }
             return code;
+        }
+
+        static string Nyelv(Layout l)
+        {
+            string v;
+            try { return File.Exists(l.DlIni) && Settings.ReadIni(l.DlIni).TryGetValue("Nyelv", out v) ? v : "hu"; }
+            catch (IOException) { return "hu"; }
         }
 
         static string Ask(string prompt)

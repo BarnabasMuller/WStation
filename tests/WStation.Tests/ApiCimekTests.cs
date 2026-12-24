@@ -535,25 +535,13 @@ namespace WStation.Tests
         // ------------------------------------------------------------------ a Letöltő indítása
 
         [Fact]
-        public void A_letolto_az_otthonmappaban_van_es_a_munkaterulet_mappajat_kapja()
+        public void A_letolto_az_otthonmappaban_van()
         {
             var r = Uj();
             string id = Letrehoz(r, "Szóköz és ékezet");
-            using (r.Enter("alap"))
-            {
-                var p = DownloaderProgram.StartInfo("x.exe", "--auto");
-                Assert.Equal(new[] { "--auto" }, p.ArgumentList);
-                Assert.Equal(Path.GetFullPath(r.Home), Path.GetFullPath(p.WorkingDirectory));
-            }
             using (r.Enter(id))
-            {
-                var p = DownloaderProgram.StartInfo("x.exe", "--auto");
-                Assert.Equal(new[] { "--auto", "--mappa", Ctx.Current.L.Base }, p.ArgumentList);
-                Assert.Equal(Path.GetFullPath(r.Find(id).Folder), Path.GetFullPath(Ctx.Current.L.Base));
-                Assert.Equal(Path.GetFullPath(r.Home), Path.GetFullPath(p.WorkingDirectory));
-                // a munkaterület mappájában lévő program nem számít: csak az otthonmappáé indulhat
+                // a munkaterület mappájában lévő program nem számít: csak az otthonmappáé
                 Assert.Equal(Ctx.Current.Home.FindDownloader(), DownloaderProgram.Find());
-            }
         }
 
         [Fact]

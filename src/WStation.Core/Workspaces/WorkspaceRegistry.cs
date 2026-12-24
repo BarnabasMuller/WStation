@@ -534,8 +534,8 @@ namespace WStation.Core
             List<Download.UpdateJob> jobs;
             lock (gate) jobs = slots.Values.Select(s => s.Ws.Update).Where(u => u != null).ToList();
             foreach (var j in jobs) j.Cancel();
-            var until = DateTime.UtcNow + timeout;
-            foreach (var j in jobs) { var left = until - DateTime.UtcNow; if (left > TimeSpan.Zero) j.Wait(left); }
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            foreach (var j in jobs) { var left = timeout - sw.Elapsed; if (left > TimeSpan.Zero) j.Wait(left); }
         }
 
         string AsideName()
