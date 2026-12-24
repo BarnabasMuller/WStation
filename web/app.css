@@ -201,6 +201,8 @@ footer .warn { color: var(--warn-ink); }
 .ws-box svg { width: 18px; height: 18px; fill: var(--accent); flex: none; }
 .ws-box select { max-width: 200px; text-overflow: ellipsis; }
 .ov-ws { margin-top: 18px; color: var(--muted); }
+.ws-known { max-width: 100%; text-overflow: ellipsis; }
+.ws-new { margin-top: 6px; }
 .ws-note { display: none; }
 .ws-other .ws-note { display: block; }
 .ws-other.ws-only-base > :not(h3):not(.ws-note) { display: none; }

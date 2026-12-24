@@ -188,21 +188,55 @@ function wsNameError(name, selfId) {
 }
 const wsErr = (id, msg) => { $(id).classList.toggle('bad', !!msg); $(id + 'Err').textContent = msg ? '⚠ ' + msg : ''; return !!msg; };
 
-function newWorkspace() {
+// 2.4: a már használt kulcsok és állomások felajánlása. A teljes kulcs nem jut a felületre: a forrás munkaterület azonosítója megy vissza.
+const wsNames = ids => ids.map(wsInfo).filter(Boolean).map(wsName).join(', ');
+function wsKeyInput(keys) {
+  const input = '<input class="inp" type="password" id="wsnKey" maxlength="64" autocomplete="new-password" spellcheck="false" style="width:min(100%,320px)"' + (keys.length ? ' aria-label="Másik API-kulcs"' : '') + '>';
+  if (!keys.length) return input;
+  return '<select class="sel ws-known" id="wsnKeySel">' + keys.map(k => '<option class="notr" value="' + k.from + '">' + esc(tf('Ugyanaz, mint itt: {names} (…{tail})', { names: wsNames(k.ids), tail: k.tail })) + '</option>').join('') +
+    '<option value="">Másik kulcs megadása</option></select><div id="wsnKeyNew" class="ws-new hidden">' + input + '</div>';
+}
+function wsStationInput(stations) {
+  const input = '<input class="inp" id="wsnStation" maxlength="32" spellcheck="false" style="width:200px;text-transform:uppercase" placeholder="pl. IBUDAP123"' + (stations.length ? ' aria-label="Másik állomás azonosítója"' : '') + '>';
+  if (!stations.length) return input;
+  return '<select class="sel ws-known" id="wsnStationSel"><option value="">Másik állomás megadása</option>' + stations.map(s => '<option class="notr" value="' + esc(s.id) + '">' +
+    esc(tf('{station} (itt használod: {names})', { station: s.id + (s.place ? ' – ' + s.place : ''), names: wsNames(s.ids) })) + '</option>').join('') + '</select><div id="wsnStationNew" class="ws-new">' + input + '</div>';
+}
+async function newWorkspace() {
+  $('wsNew').disabled = true;
+  let known = { keys: [], stations: [] };
+  try { known = await api('/api/sys/workspaces/known', { process: true }); } catch (e) { console.error(e); }   // felajánlás nélkül is használható
+  finally { $('wsNew').disabled = false; }
+  $('wsNew').focus();   // a letiltás elvitte a fókuszt; bezáráskor ide tér vissza
+  if (WS_SWITCHING || !$('modal').classList.contains('hidden')) return;
   openModal('<h2>Új munkaterület</h2><p>Egy munkaterület egy másik időjárás-állomás a saját adataival és beállításaival. A mostani adataidhoz nem nyúl.</p><form id="wsForm" autocomplete="off">' +
     wsField('wsnName', 'A munkaterület neve', '<input class="inp" id="wsnName" maxlength="60" style="width:min(100%,320px)" placeholder="pl. Nyaraló">', 'Ezen a néven választhatod ki a fejlécben. Később átírhatod.') +
-    wsField('wsnKey', 'Az API-kulcs', '<input class="inp" type="password" id="wsnKey" maxlength="64" autocomplete="new-password" spellcheck="false" style="width:min(100%,320px)">', 'A Weather Underground oldalán, a saját fiókodban találod (Member Settings › API Keys). Általában 32 betű és szám.') +
-    wsField('wsnStation', 'Az állomás azonosítója', '<input class="inp" id="wsnStation" maxlength="32" spellcheck="false" style="width:200px;text-transform:uppercase" placeholder="pl. IBUDAP123">', 'Az állomásod Weather Underground-oldalának címében is benne van.') +
+    wsField('wsnKey', 'Az API-kulcs', wsKeyInput(known.keys), 'A Weather Underground oldalán, a saját fiókodban találod (Member Settings › API Keys). Általában 32 betű és szám.') +
+    wsField('wsnStation', 'Az állomás azonosítója', wsStationInput(known.stations), 'Az állomásod Weather Underground-oldalának címében is benne van.') +
+    '<div class="cal-warn" id="wsnStationUsed" role="status"></div>' +
     '<p class="hint">A nyelvet, a mértékegységeket, a témát és a betűméretet az alap munkaterülettől veszi át.</p>' +
     '<div class="row2"><button class="btn primary" id="wsnOk" type="submit">Létrehozás</button><button class="btn" id="wsnCancel" type="button">Mégse</button></div><div class="msg" id="wsnMsg" role="status"></div></form>');
+  const keySel = $('wsnKeySel'), stSel = $('wsnStationSel');
+  const stationNow = () => stSel && stSel.value || $('wsnStation').value.trim().toUpperCase();
+  const refresh = () => {
+    if (keySel) $('wsnKeyNew').classList.toggle('hidden', !!keySel.value);
+    if (stSel) $('wsnStationNew').classList.toggle('hidden', !!stSel.value);
+    const used = known.stations.find(s => s.id === stationNow());
+    $('wsnStationUsed').innerHTML = used ? '<span class="notr">' + esc(tf('Ezt az állomást már használod itt: {names}. Ha újra felveszed, a mérései kétszer töltődnek le.', { names: wsNames(used.ids) })) + '</span>' : '';
+  };
+  // a rejtett mező korábbi hibája ne maradjon kint, ha közben egy korábbi értéket választott
+  if (keySel) { document.querySelector('label[for="wsnKey"]').htmlFor = 'wsnKeySel'; keySel.addEventListener('change', () => { wsErr('wsnKey', ''); refresh(); if (!keySel.value) $('wsnKey').focus(); }); }
+  if (stSel) { document.querySelector('label[for="wsnStation"]').htmlFor = 'wsnStationSel'; stSel.addEventListener('change', () => { wsErr('wsnStation', ''); refresh(); if (!stSel.value) $('wsnStation').focus(); }); }
+  $('wsnStation').addEventListener('input', refresh);
+  refresh();
   $('wsnName').focus();
   $('wsnCancel').addEventListener('click', requestCloseModal);
   $('wsForm').addEventListener('submit', async e => {
     e.preventDefault();
-    const name = $('wsnName').value.trim(), key = $('wsnKey').value.trim(), station = $('wsnStation').value.trim().toUpperCase();
+    const name = $('wsnName').value.trim(), from = keySel ? keySel.value : '', key = from ? '' : $('wsnKey').value.trim(), station = stationNow();
     const bad = [
       wsErr('wsnName', wsNameError(name, null)),
-      wsErr('wsnKey', /^[A-Za-z0-9_-]{8,64}$/.test(key) ? '' : 'Az API-kulcs csak betűkből és számokból állhat (általában 32 karakter).'),
+      wsErr('wsnKey', from || /^[A-Za-z0-9_-]{8,64}$/.test(key) ? '' : 'Az API-kulcs csak betűkből és számokból állhat (általában 32 karakter).'),
       wsErr('wsnStation', /^[A-Z0-9_-]{3,32}$/.test(station) ? '' : 'Az állomásazonosító csak betűkből és számokból állhat (pl. IBUDAP123).')
     ];
     if (bad.some(Boolean)) return;
@@ -213,7 +247,7 @@ function newWorkspace() {
     try {
       // az alap friss (még nem mentett) nyelvét, egységeit is vigye tovább
       await flushUi();
-      const r = await post('/api/sys/workspaces', { name, apiKey: key, stationId: station }, { process: true });
+      const r = await post('/api/sys/workspaces', Object.assign({ name, stationId: station }, from ? { apiKeyFrom: from } : { apiKey: key }), { process: true });
       $('wsnKey').value = ''; closeModal(); $('modalBody').innerHTML = '';
       setWorkspaces(r);
       await switchWorkspace(r.created, true);

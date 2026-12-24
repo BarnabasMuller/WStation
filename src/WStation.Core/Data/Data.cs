@@ -988,6 +988,30 @@ namespace WStation.Core
 
         // ------------------------------------------------------------------ pillanatnyi állapot
 
+        /// <summary>2.4: az állomás WU szerinti helyneve a pillanatnyi állapot fájljából, a mérések betöltése nélkül; üres, ha nincs meg vagy nem olvasható.</summary>
+        internal static string Neighborhood(Layout L, string station)
+        {
+            try
+            {
+                string f = Path.Combine(L.Data, "pillanatnyi_allapot.csv");
+                if (!File.Exists(f)) return "";
+                var lines = ReadAllShared(f).TrimStart('\uFEFF').Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Length > 0).ToList();
+                if (lines.Count < 2) return "";
+                char d = Delim(lines[0]);
+                var h = SplitLine(lines[0], d).Select(x => x.Trim()).ToList();
+                int inb = h.FindIndex(x => x.Equals("neighborhood", StringComparison.OrdinalIgnoreCase)), ist = h.FindIndex(x => x.Equals("stationID", StringComparison.OrdinalIgnoreCase));
+                if (inb < 0) return "";
+                for (int i = lines.Count - 1; i > 0; i--)
+                {
+                    var r = SplitLine(lines[i], d);
+                    if (ist >= 0 && (ist >= r.Count || !r[ist].Trim().Equals(station, StringComparison.OrdinalIgnoreCase))) continue;
+                    if (inb < r.Count && r[inb].Trim().Length > 0) return r[inb].Trim();
+                }
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { }
+            return "";
+        }
+
         static Current BuildCurrent(Dataset ds, List<string> curFiles)
         {
             Current best = null;
