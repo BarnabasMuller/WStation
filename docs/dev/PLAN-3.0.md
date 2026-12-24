@@ -1148,7 +1148,7 @@ Jelölés: ★ = biztonsági vagy adatvesztési kockázat – erős modellel ír
 ### S3 – letöltő a magban
 | # | Csomag | Tartalom | Elfogadás | Olvasmány |
 |---|---|---|---|---|
-| 3.1 ★ | `ObservationStore` | 8.2 szerint, tesztekkel: hozzáfűzés, összefésülés, csonka sor, oszlopbővítés, zárolt fájl, áramszünet-szimuláció (az írás megszakítása tetszőleges bájtnál). | 5 éves adat: memória < 100 MB, hozzáfűzés < 1 s; bármely megszakítás után a fájl érvényes és rendezett; a Megjelenítő eredménye egyezik a régi módszerével. | 8.2 |
+| 3.1 ★ ✅ (2026-12-24, PR #15) | `ObservationStore` | 8.2 szerint, tesztekkel: hozzáfűzés, összefésülés, csonka sor, oszlopbővítés, zárolt fájl, áramszünet-szimuláció (az írás megszakítása tetszőleges bájtnál). | 5 éves adat: memória < 100 MB, hozzáfűzés < 1 s; bármely megszakítás után a fájl érvényes és rendezett; a Megjelenítő eredménye egyezik a régi módszerével. | 8.2 |
 | 3.2 | `DownloadEngine` | A `Letolto.cs` logikája könyvtárként (8.1): `DlConfig` példány, `IProgress`, megszakíthatóság, eredménykódok; hamis WU-kiszolgálóval tesztelve (rögzített válaszok). | A letöltési terv (melyik napot kéri le) a régi kóddal azonos a tesztesetekben; kilépési kódok egyeznek. | 8.1 |
 | 3.3 ✅ (2026-12-24, PR #14) | Zárak és atomi írás | Munkaterület-zár, fájlzár, `ReplaceRetry` mindenhol (7.4). | Két folyamat egyszerre: a második vár vagy érthető hibával kilép; zárolt célfájl mellett az írás újrapróbál (teszt). | 7.4 |
 | 3.4 | Növekményes betöltés | Két PR: 3.4a oszlopos betöltés (memória), 3.4b növekményes olvasás (8.3 és az S3 megjegyzései). | Hozzáfűzés után a betöltés csak az új részt olvassa (mérve); újraírás után teljes olvasás; az eredmény mindkét esetben azonos a teljes olvasáséval. | 8.3 |
