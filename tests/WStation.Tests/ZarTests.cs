@@ -215,7 +215,7 @@ namespace WStation.Tests
         [Fact]
         public void A_magban_es_a_letoltoben_nincs_kozvetlen_csere()
         {
-            // minden „ideiglenes fájl → cél” csere a ReplaceRetry-n megy át (a mérések CSV-je külön, 30 másodperces próbálkozással: 3.1-ig)
+            // minden „ideiglenes fájl → cél” csere a ReplaceRetry-n megy át vagy (saját, 30 másodperces próbálkozással) a ReplaceOnce-on megy át
             var d = new DirectoryInfo(AppContext.BaseDirectory);
             while (d != null && !File.Exists(Path.Combine(d.FullName, "WStation.sln"))) d = d.Parent;
             var talalat = new[] { "WStation.Core", "WStation.Downloader", "WStation.Desktop" }
@@ -223,7 +223,7 @@ namespace WStation.Tests
                 .Where(f => !f.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar) && Path.GetFileName(f) != "Guard.cs")
                 .SelectMany(f => File.ReadLines(f).Where(l => l.Contains("Guard.Replace(") || l.Contains("File.Replace(")).Select(l => Path.GetFileName(f) + ": " + l.Trim()))
                 .ToList();
-            Assert.Equal("Letolto.cs: if (File.Exists(FilePath)) Guard.Replace(tmp, FilePath, null);", Assert.Single(talalat));
+            Assert.Empty(talalat);
         }
     }
 }

@@ -1,4 +1,4 @@
-#nullable disable
+﻿#nullable disable
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -500,6 +500,26 @@ namespace WStation.Core
                      "A korábbi munkaterületek visszacsatolásához a félretett fájl segít.";
             entries = new List<Entry> { BaseEntry() };
             WriteFile(entries);
+        }
+
+        /// <summary>3.2: a nyilvántartásban szereplő munkaterületek mappái, csak olvasással (a Letöltő a közös napi kerethez); hiányzó vagy hibás nyilvántartásnál üres.</summary>
+        public static List<string> Folders(string home)
+        {
+            var res = new List<string>();
+            try
+            {
+                string f = Path.Combine(home, SystemDirName, FileName);
+                if (!File.Exists(f)) return res;
+                var arr = Json.DeserializeObject(File.ReadAllText(f, Encoding.UTF8), 1 << 20, 20) as object[];
+                foreach (var d in (arr ?? new object[0]).OfType<Dictionary<string, object>>())
+                {
+                    object v;
+                    string m = d.TryGetValue("mappa", out v) ? v as string : null;
+                    if (!string.IsNullOrWhiteSpace(m)) res.Add(Path.GetFullPath(Path.Combine(home, m.Replace('\\', Path.DirectorySeparatorChar))));
+                }
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is FormatException || ex is ArgumentException || ex is InvalidOperationException) { res.Clear(); }
+            return res;
         }
 
         string AsideName()
