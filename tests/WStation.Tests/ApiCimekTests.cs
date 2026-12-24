@@ -138,7 +138,7 @@ namespace WStation.Tests
                     using var v = await http.SendAsync(m);
                     return (int)v.StatusCode;
                 }
-                string[] olvas = { "/api/sys/info", "/api/sys/langs", "/api/sys/workspaces", "/api/ws/alap/status", "/api/ws/" + id + "/status", "/api/ws/" + id + "/ui" };
+                string[] olvas = { "/api/sys/info", "/api/sys/langs", "/api/sys/workspaces", "/api/sys/workspaces/known", "/api/ws/alap/status", "/api/ws/" + id + "/status", "/api/ws/" + id + "/ui" };
                 string[] ir = { "/api/sys/schedule", "/api/sys/update", "/api/sys/workspaces", "/api/sys/workspaces/rename", "/api/sys/workspaces/delete", "/api/sys/workspaces/select", "/api/ws/" + id + "/ui", "/api/ws/alap/store/naplo" };
                 foreach (var c in olvas)
                 {
@@ -299,6 +299,139 @@ namespace WStation.Tests
             }
             string nev = JsonDocument.Parse(Get(r, "/api/sys/workspaces").Text).RootElement.GetProperty("corruptCopy").GetString()!;
             Assert.Equal(Path.GetFileName(r.CorruptCopy), nev);
+        }
+
+        // ------------------------------------------------------------------ korábbi kulcsok és állomások (2.4)
+
+        const string Kulcs2 = "MASODIK-KULCS-9876543210zyxw";
+
+        static JsonElement Ismert(WorkspaceRegistry r)
+        {
+            var v = Get(r, "/api/sys/workspaces/known");
+            Assert.Equal(200, v.Status);
+            foreach (var k in new[] { Kulcs, Kulcs2 }) { Assert.DoesNotContain(k, v.Text); Assert.DoesNotContain(k[..8], v.Text); Assert.DoesNotContain(k[^5..], v.Text); }
+            return JsonDocument.Parse(v.Text).RootElement;
+        }
+        static string[] Azonositok(JsonElement e) => e.GetProperty("ids").EnumerateArray().Select(x => x.GetString()!).ToArray();
+        static void AlapIni(WorkspaceRegistry r, string tartalom)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Layout.For(r.Home).DlIni)!);
+            File.WriteAllText(Layout.For(r.Home).DlIni, tartalom, new UTF8Encoding(true));
+        }
+
+        [Fact]
+        public void Korabbi_kulcsok_es_allomasok_osszevonva_a_kulcs_nelkul()
+        {
+            var r = Uj();
+            Assert.Equal(0, Ismert(r).GetProperty("keys").GetArrayLength());   // friss telepítés: nincs mit felajánlani
+            string a = Letrehoz(r, "A", Kulcs2, "ITESZT2");
+            AlapIni(r, "ApiKey=" + Kulcs + "\r\nStationId=iteszt1\r\n");
+            string b = Letrehoz(r, "B", Kulcs, "ITESZT2");
+            File.WriteAllText(Layout.For(r.Home).Settings, "HelyNev=Tesztfalu\r\n");
+            Directory.CreateDirectory(Layout.For(r.Find(b).Folder).Data);
+            File.WriteAllText(Path.Combine(Layout.For(r.Find(b).Folder).Data, "pillanatnyi_allapot.csv"), "stationID;neighborhood;epoch\r\nMASALLOMAS;Rossz hely;1\r\nITESZT2;Tópart;2\r\n");
+
+            var e = Ismert(r);
+            var kulcsok = e.GetProperty("keys").EnumerateArray().ToList();
+            Assert.Equal(2, kulcsok.Count);
+            Assert.Equal(new[] { "alap", b }, Azonositok(kulcsok[0]));   // az alapé elöl, az azonos kulcs egyszer
+            Assert.Equal("alap", kulcsok[0].GetProperty("from").GetString());
+            Assert.Equal(Kulcs[^4..], kulcsok[0].GetProperty("tail").GetString());
+            Assert.Equal(new[] { a }, Azonositok(kulcsok[1]));
+
+            var allomasok = e.GetProperty("stations").EnumerateArray().ToList();
+            Assert.Equal(new[] { "ITESZT1", "ITESZT2" }, allomasok.Select(x => x.GetProperty("id").GetString()));
+            Assert.Equal(new[] { "Tesztfalu", "Tópart" }, allomasok.Select(x => x.GetProperty("place").GetString()));
+            Assert.Equal(new[] { a, b }.OrderBy(x => x), Azonositok(allomasok[1]).OrderBy(x => x));
+        }
+
+        [Theory]
+        [InlineData("")]
+        [InlineData("ApiKey=\r\nStationId=\r\n")]
+        [InlineData("ApiKey=rovid\r\nStationId=I\r\n")]
+        [InlineData("ApiKey=ROSSZ KULCS <TITOK-77>\r\nStationId=I=1\r\n")]
+        [InlineData("\u0000\u0001 nem ini")]
+        public void Hibas_beallitasfajl_kimarad_a_tobbi_megmarad(string ini)
+        {
+            var r = Uj();
+            string id = Letrehoz(r, "Jó");
+            AlapIni(r, ini);
+            var e = Ismert(r);
+            Assert.Equal(new[] { id }, Azonositok(Assert.Single(e.GetProperty("keys").EnumerateArray())));
+            Assert.Equal(new[] { id }, Azonositok(Assert.Single(e.GetProperty("stations").EnumerateArray())));
+            Assert.DoesNotContain("TITOK-77", Get(r, "/api/sys/workspaces/known").Text);
+        }
+
+        [Fact]
+        public void Rovid_kulcsbol_csak_ket_karakter_latszik()
+        {
+            var r = Uj();
+            Letrehoz(r, "Rövid", "ABCDEFGH");
+            Assert.Equal("GH", Ismert(r).GetProperty("keys")[0].GetProperty("tail").GetString());
+        }
+
+        [Fact]
+        public void Kulcs_masik_munkateruletbol_a_forras_valtozatlan()
+        {
+            var r = Uj();
+            string a = Letrehoz(r, "Forrás", Kulcs2);
+            byte[] elotte = File.ReadAllBytes(Layout.For(r.Find(a).Folder).DlIni);
+            var v = Post(r, "/api/sys/workspaces", new { name = "Cél", apiKeyFrom = a, stationId = "ITESZT9" });
+            Assert.True(v.Status == 200, v.Text);
+            Assert.DoesNotContain(Kulcs2, v.Text);
+            string id = JsonDocument.Parse(v.Text).RootElement.GetProperty("created").GetString()!;
+            var ini = File.ReadAllLines(Layout.For(r.Find(id).Folder).DlIni);
+            Assert.Contains("ApiKey=" + Kulcs2, ini);
+            Assert.Contains("StationId=ITESZT9", ini);
+            Assert.Equal(elotte, File.ReadAllBytes(Layout.For(r.Find(a).Folder).DlIni));
+            // a kulcs csak a két beállításfájlban van (naplóban, változásnaplóban nincs)
+            var hol = Directory.GetFiles(r.Home, "*", SearchOption.AllDirectories).Where(f => File.ReadAllText(f).Contains(Kulcs2)).Select(Path.GetFullPath).OrderBy(x => x);
+            Assert.Equal(new[] { a, id }.Select(x => Path.GetFullPath(Layout.For(r.Find(x).Folder).DlIni)).OrderBy(x => x), hol);
+        }
+
+        [Fact]
+        public void Kulcs_hibas_forrasbol_nem_hoz_letre_semmit()
+        {
+            var r = Uj();
+            string a = Letrehoz(r, "Jó");
+            AlapIni(r, "ApiKey=ROSSZ KULCS <TITOK-77>\r\nStationId=ITESZT1\r\n");
+            string mt = Path.Combine(r.Home, WorkspaceRegistry.WorkspacesDirName);
+            foreach (object body in new object[]
+            {
+                new { name = "N", apiKeyFrom = "alap", stationId = "ITESZT3" },              // a forrásnak nincs használható kulcsa
+                new { name = "N", apiKeyFrom = "nincs", stationId = "ITESZT3" },
+                new { name = "N", apiKeyFrom = "../" + a, stationId = "ITESZT3" },
+                new { name = "N", apiKeyFrom = a, apiKey = Kulcs, stationId = "ITESZT3" },   // mindkettő
+                new { name = "N", stationId = "ITESZT3" },                                   // egyik sem
+                new { name = "N", apiKeyFrom = a, stationId = "!!" },
+                new { name = "jó", apiKeyFrom = a, stationId = "ITESZT3" },
+            })
+            {
+                var v = Post(r, "/api/sys/workspaces", body);
+                Assert.Equal(400, v.Status);
+                Assert.EndsWith(".", Hiba(v));
+                Assert.DoesNotContain("TITOK-77", v.Text);
+                Assert.DoesNotContain(Kulcs, v.Text);
+            }
+            Assert.Equal(2, r.List().Count);
+            Assert.Single(Directory.GetFileSystemEntries(mt));
+        }
+
+        [Fact]
+        public void A_felajanlas_nem_tolt_be_munkateruletet_es_nem_valtoztat_a_latotton()
+        {
+            var r0 = Uj();
+            string a = Letrehoz(r0, "A"), b = Letrehoz(r0, "B", Kulcs2);
+            var r = Uj(r0.Home);
+            var t = new DateTime(2026, 9, 1, 12, 0, 0, DateTimeKind.Utc);
+            using (Clock.Freeze(t)) Get(r, "/api/ws/" + a + "/status");
+            using (Clock.Freeze(t.AddHours(5)))
+            {
+                Assert.Equal(2, Ismert(r).GetProperty("keys").GetArrayLength());
+                Assert.False(r.IsLoaded(b));
+                Assert.Empty(r.EvictIdle());
+                Assert.True(r.IsLoaded(a));
+            }
         }
 
         // ------------------------------------------------------------------ a látott munkaterület nem ürül ki
