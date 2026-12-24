@@ -155,6 +155,92 @@ namespace WStation.Tests
             Assert.Contains(ds.Warnings, w => w.Contains("több állomás"));
             Egyezik(ds, Tolt(l));
         }
+
+        /// <summary>
+        /// 3.4b: véletlen műveletek (a letöltő hozzáfűz / közbeír, az Excel átír egy értéket, csonka vég, törölt index); minden lépés után a
+        /// növekményes betöltés eredménye azonos a gyorsítótár nélküliével.
+        /// </summary>
+        [Theory]
+        [InlineData(1)] [InlineData(2)] [InlineData(3)] [InlineData(4)]
+        public void Novekmenyes_betoltes_mindig_a_teljes_olvasassal_egyezik(int mag)
+        {
+            var rnd = new Random(mag);
+            var l = Mappa(); var teljes = Mappa();
+            long veg = 0; int hozzafuzott = 0, csakUj = 0;
+            void Letolto(Action<ObservationStore> a)
+            {
+                using var zar = WorkspaceLock.Acquire(l.DlApp, TimeSpan.Zero);
+                var st = new ObservationStore(zar, Csv(l), l.DlApp, ';'); st.Open(); a(st); st.Save();
+                if (st.LastSave == "hozzafuzes") hozzafuzott++;
+            }
+            for (int kor = 0; kor < 30; kor++)
+            {
+                int uj = rnd.Next(1, 40), elotte = kor == 0 ? 0 : (int)veg;
+                int mit = kor == 0 ? 0 : rnd.Next(10);
+                if (mit < 6) Letolto(s => { for (int i = 0; i < uj; i++) s.Merge(Rekord(T0 + ++veg * 300, rnd.Next(300) / 10.0)); });
+                else if (mit == 6) Letolto(s => s.Merge(Rekord(T0 + rnd.Next((int)veg) * 300, 99)));   // egy régi sor módosul
+                else if (mit == 7)   // külső program azonos hosszal átír egy értéket
+                {
+                    string s = File.ReadAllText(Csv(l)); int p = s.IndexOf("Europe", s.Length / 2, StringComparison.Ordinal);
+                    if (p > 0) p = s.IndexOf(";m\r\n", p, StringComparison.Ordinal);
+                    if (p > 0) Ir(Csv(l), s.Substring(0, p - 1) + "3" + s.Substring(p));
+                    File.SetLastWriteTimeUtc(Csv(l), DateTime.UtcNow.AddSeconds(kor));
+                }
+                else if (mit == 8) { using var f = new FileStream(Csv(l), FileMode.Append); f.Write(Encoding.UTF8.GetBytes(Sor(T0 + (veg + 1) * 300).Substring(0, rnd.Next(5, 90)))); }
+                else File.Delete(Path.Combine(l.DlApp, DataIndex.FileName));
+
+                var ds = Tolt(l);
+                if (ds.ParsedRows == uj && ds.N > uj) csakUj++;
+                if (Directory.Exists(teljes.Cache)) Directory.Delete(teljes.Cache, true);
+                File.Copy(Csv(l), Csv(teljes), true);
+                Egyezik(Tolt(teljes), ds);
+            }
+            Assert.True(hozzafuzott > 8, "hozzáfűzés: " + hozzafuzott);
+            Assert.True(csakUj > 0);
+        }
+
+        static List<KeyValuePair<string, string>> Rekord(long t, double temp)
+        {
+            var u = DateTimeOffset.FromUnixTimeSeconds(t).UtcDateTime;
+            return new() { new("stationID", "ITESZT1"), new("obsTimeLocal", u.ToString("yyyy-MM-dd HH:mm:ss", Inv)), new("obsTimeUtc", u.ToString("yyyy-MM-ddTHH:mm:ssZ", Inv)), new("epoch", t.ToString(Inv)),
+                new("tz", "Europe/Budapest"), new("lat", "47,1"), new("lon", "19,6"), new("tempAvg", temp.ToString("0.0", Inv).Replace('.', ',')), new("precipTotal", "0"), new("units", "m") };
+        }
+
+        [Fact]
+        public void Hozzafuzes_utan_csak_az_uj_reszt_olvassa_es_az_uj_meresek_szama_helyes()
+        {
+            var l = Mappa();
+            void Letolto(int tol, int db)
+            {
+                using var zar = WorkspaceLock.Acquire(l.DlApp, TimeSpan.Zero);
+                var st = new ObservationStore(zar, Csv(l), l.DlApp, ';'); st.Open();
+                for (int i = 0; i < db; i++) st.Merge(Rekord(T0 + (tol + i) * 300, 10));
+                st.Save();
+            }
+            Letolto(0, 5000);
+            Assert.Equal(5000, Tolt(l).ParsedRows);
+            string bin = Path.Combine(l.Cache, "meresek.bin"); var ido = File.GetLastWriteTimeUtc(bin);
+            Letolto(5000, 12);
+            var ds = Tolt(l);
+            Assert.Equal((5012, 12, 12, false), (ds.N, ds.ParsedRows, ds.NewRows, ds.FromCache));
+            Letolto(5012, 5);
+            ds = Tolt(l);
+            Assert.Equal((5017, 17, 5), (ds.N, ds.ParsedRows, ds.NewRows));
+            Assert.Equal(0, Tolt(l).NewRows);
+            Assert.Equal(ido, File.GetLastWriteTimeUtc(bin));   // pár új sor miatt nem írja újra a teljes gyorsítótárat
+            Letolto(5017, 2500);
+            Assert.Equal((2517, 2500), (Tolt(l) is var x ? x.ParsedRows : 0, x.NewRows));
+            Assert.NotEqual(ido, File.GetLastWriteTimeUtc(bin));
+            Assert.True(Tolt(l).FromCache);
+
+            // törölt index: a gyorsítótár továbbra is jó, a következő írás utáni betöltés teljes, utána megint növekményes
+            File.Delete(Path.Combine(l.DlApp, DataIndex.FileName));
+            Assert.True(Tolt(l).FromCache);
+            Letolto(7517, 3);
+            Assert.Equal(7520, Tolt(l).ParsedRows);
+            Letolto(7520, 4);
+            Assert.Equal(4, Tolt(l).ParsedRows);
+        }
     }
 
     [Collection("Meres")]
