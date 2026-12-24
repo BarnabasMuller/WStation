@@ -168,7 +168,7 @@ static class Guard
         {
             try
             {
-                if (File.Exists(dst)) File.Replace(src, dst, bak); else File.Move(src, dst);
+                Swap(src, dst, bak);
                 return;
             }
             catch (FileNotFoundException) { if (!File.Exists(src)) throw; }   // az ideiglenes fájl tűnt el: nincs mit újrapróbálni
@@ -191,6 +191,16 @@ static class Guard
         }
         if (last != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(last).Throw();
         throw new IOException("A fájl nem cserélhető: " + Path.GetFileName(dst));
+    }
+
+    static void Swap(string src, string dst, string bak) { if (File.Exists(dst)) File.Replace(src, dst, bak); else File.Move(src, dst); }
+
+    // egyetlen próba, másolás nélkül: a mérések CSV-jéhez, ahol a hívó maga próbálkozik tovább (ObservationStore, 3.1)
+    public static void ReplaceOnce(string tmp, string path)
+    {
+        string src = P(tmp), dst = P(path);
+        FlushToDisk(src);
+        Swap(src, dst, null);
     }
 
     // A tartalom a csere ELŐTT a lemezre kerül: különben áramszünet után az új nevű fájl csupa nulla bájt lehetne.
