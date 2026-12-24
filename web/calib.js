@@ -7,6 +7,7 @@ async function renderCalib() {
   const box = $('calCard');
   if (!box) return;
   try { CAL = await api('/api/calib'); } catch (e) { box.textContent = 'Nem tölthető be: ' + e.message; return; }
+  if (!CAL.rows) { CAL = null; box.textContent = 'Nincs adat'; return; }   // 503: (még) nincs betöltött adat
   drawCalib();
 }
 function calRowHtml(r, i, x) {
