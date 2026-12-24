@@ -4,6 +4,7 @@
 // ------------------------------------------------------------------ ablak
 // valódi párbeszédablak (7.5): a fókusz bekerül és bent marad, a háttér nem érhető el, bezáráskor visszatér a megnyitóra
 let MODAL_OPENER = null, MODAL_DIRTY = false, MODAL_VALIDATE = null;
+onWsReset(() => { closeModal(); $('modalBody').innerHTML = ''; });
 function setBackgroundInert(on) { document.querySelectorAll('body > header, body > main, body > footer').forEach(el => { if (on) el.setAttribute('inert', ''); else el.removeAttribute('inert'); }); }
 function openModal(html) {
   if ($('modal').classList.contains('hidden')) MODAL_OPENER = document.activeElement;
@@ -236,6 +237,7 @@ function liveValidate(pairsFn) {
 
 // ------------------------------------------------------------------ presetek (a modal nyitva marad)
 let PRESETS = null;
+onWsReset(() => { PRESETS = null; });
 async function getPresets(force) { if (!PRESETS || force) PRESETS = await api('/api/presets'); return PRESETS; }
 
 function presetBar(kind) {

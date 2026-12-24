@@ -93,7 +93,7 @@ namespace WStation.Desktop
             }
             var L = ws.L;
             // 2.1: az (egyetlen, alap) munkaterület; a főszál a Main végéig benne marad (a felületi szál eseményei is ezt látják),
-            // a szerver minden kérésnél, a háttérmunkák az induláskor belépnek (PLAN-3.0 6.2)
+            // a szerver minden kérésnél (a kérés címében lévő munkaterületbe, 2.3), a háttérmunkák az induláskor belépnek (PLAN-3.0 6.2)
             using var wsScope = Ctx.Enter(ws);
             if (registry.Notice != null) Log(registry.Notice);
             try
@@ -111,7 +111,7 @@ namespace WStation.Desktop
             AppState.RefreshAsync(false);
 
             if (webDir != null) Langs.Dir = System.IO.Path.Combine(webDir, "lang");
-            var server = new Server { WebDir = webDir, Workspace = ws };
+            var server = new Server { WebDir = webDir, Registry = registry };
             try { server.Start(port); }
             catch (Exception ex)
             {

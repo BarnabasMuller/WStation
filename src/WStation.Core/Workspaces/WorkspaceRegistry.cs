@@ -61,7 +61,7 @@ namespace WStation.Core
         /// <summary>Ennyi tétlenség után ürül ki egy munkaterület a memóriából (PLAN-3.0 6.4).</summary>
         public static readonly TimeSpan IdleLimit = TimeSpan.FromMinutes(30);
 
-        const int MaxNameLength = 60;
+        internal const int MaxNameLength = 60;
         const string IdChars = "abcdefghijklmnopqrstuvwxyz0123456789";
 
         sealed class Entry
@@ -85,6 +85,7 @@ namespace WStation.Core
         List<Entry> entries = new List<Entry>();
         readonly Dictionary<string, Slot> slots = new Dictionary<string, Slot>(StringComparer.Ordinal);
         readonly HashSet<string> keep = new HashSet<string>(StringComparer.Ordinal);
+        string viewed;   // a felületen épp látott munkaterület (SetViewed); nem jelölés: a törlést nem akadályozza
 
         /// <param name="home">Az otthonmappa (az alap munkaterület). Írhatónak kell lennie a <see cref="Guard"/> szerint.</param>
         /// <param name="allowAttach">Csatolt (otthonmappán kívüli) munkaterület engedélyezett-e (asztali mód igen, szerver nem).</param>
@@ -150,7 +151,10 @@ namespace WStation.Core
         // ================================================================== létrehozás, átnevezés, törlés
 
         /// <summary>Új munkaterület: <c>munkateruletek\&lt;id&gt;\</c>, 8 karakteres véletlen azonosítóval.</summary>
-        public WorkspaceInfo Create(string name)
+        /// <param name="name">A neve (egyedi, legfeljebb 60 karakter).</param>
+        /// <param name="prepare">A kezdő fájlok megírása (2.3: kulcs, állomás, felületi beállítások) – az új munkaterületbe belépve fut, MIELŐTT a
+        /// munkaterület a nyilvántartásba kerül; ha kivételt dob, nem jön létre félkész munkaterület.</param>
+        public WorkspaceInfo Create(string name, Action<WorkspaceContext> prepare = null)
         {
             name = CleanName(name);
             lock (gate)
@@ -172,6 +176,11 @@ namespace WStation.Core
                     Guard.CreateDirectory(l.DlApp);
                 }
                 var e = new Entry { Id = id, Name = name, Mappa = WorkspacesDirName + "/" + id, Folder = folder, Raw = new Dictionary<string, object>() };
+                if (prepare != null)
+                {
+                    var fresh = NewContext(e);
+                    using (Ctx.Enter(fresh)) prepare(fresh);
+                }
                 try { Mutate(() => entries.Add(e)); }
                 catch { entries.Remove(e); throw; }   // a kiírás nem sikerült: a memória is a lemezt mutassa (a létrehozott üres mappa megmarad, a rajta lévő azonosító többé nem kerül elő)
                 return Info(e);
@@ -254,6 +263,7 @@ namespace WStation.Core
                     throw;
                 }
                 slots.Remove(e.Id);
+                if (viewed == e.Id) viewed = null;
                 return moved;
             }
         }
@@ -320,12 +330,17 @@ namespace WStation.Core
             Slot s;
             if (!slots.TryGetValue(e.Id, out s))
             {
-                s = new Slot { Ws = new WorkspaceContext(Layout.For(e.Folder), GuardFor(e), e.Id) };
+                s = new Slot { Ws = NewContext(e) };
                 slots[e.Id] = s;
                 created = true;
             }
             s.LastUsedUtc = Clock.UtcNow;
             return s;
+        }
+
+        WorkspaceContext NewContext(Entry e)
+        {
+            return new WorkspaceContext(Layout.For(e.Folder), GuardFor(e), e.Id, e.IsBase ? null : Layout.For(home));
         }
 
         WorkspaceGuard GuardFor(Entry e)
@@ -344,6 +359,22 @@ namespace WStation.Core
             {
                 var e = Get(id);
                 if (keepLoaded) keep.Add(e.Id); else keep.Remove(e.Id);
+            }
+        }
+
+        /// <summary>
+        /// A felület ezt a munkaterületet mutatja: amíg másikra nem vált, tétlenül (alvó gép ébredése után) sem ürül ki. Külön áll a
+        /// <see cref="SetKeepLoaded"/> jelöléstől, és a <see cref="Remove"/>-ot nem akadályozza. Váltáskor a régi tétlensége innen számít.
+        /// </summary>
+        public void SetViewed(string id)
+        {
+            lock (gate)
+            {
+                var e = Get(id);
+                if (viewed == e.Id) return;
+                Slot old;
+                if (viewed != null && slots.TryGetValue(viewed, out old)) old.LastUsedUtc = Clock.UtcNow;
+                viewed = e.Id;
             }
         }
 
@@ -370,11 +401,11 @@ namespace WStation.Core
             return gone;
         }
 
-        /// <summary>Kiüríthető-e most: nem alap, nincs „maradjon betöltve” jelölés, nincs belépett kérés, és nem fut betöltés / letöltés.</summary>
+        /// <summary>Kiüríthető-e most: nem alap, nem ezt látja a felület, nincs „maradjon betöltve” jelölés (ez a kettő csak ürítésnél számít, törlésnél nem), nincs belépett kérés, és nem fut betöltés / letöltés.</summary>
         bool CanEvict(string id, Slot s, bool checkKeep)
         {
             if (id == BaseId) return false;
-            if (checkKeep && keep.Contains(id)) return false;
+            if (checkKeep && (keep.Contains(id) || id == viewed)) return false;
             if (s.Leases > 0) return false;
             string st = s.Ws.Status;
             if (st == "loading" || st == "downloading") return false;

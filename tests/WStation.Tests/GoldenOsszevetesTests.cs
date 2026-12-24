@@ -16,7 +16,7 @@ using Xunit;
 namespace WStation.Tests
 {
     /// <summary>
-    /// Golden összevetés (PLAN-3.0 14.2/3): a <c>tests/golden/hivasok.json</c> minden hívása a 3.0 magon (<c>Api.Handle</c>), a generált
+    /// Golden összevetés (PLAN-3.0 14.2/3): a <c>tests/golden/hivasok.json</c> minden hívása a 3.0 magon (<c>ApiRouter.Handle</c>, 2.3 óta a <c>/api/ws/alap/…</c> címeken), a generált
     /// mintaadaton (<c>tools/adatgen</c>), és a válasz szerkezeti összevetése a 2.2.8 rögzített válaszával: a kulcsok neve és sorrendje,
     /// a számok számként, a szövegek és logikai értékek pontosan, az állapotkód is. Az időfüggő mezők (<c>hivasok.json</c> › <c>idofuggo</c>)
     /// név szerint kimaradnak, kivéve a <c>now.ageMin</c>-t, amely rögzített órával (<c>Clock.Freeze</c>) egyezik; az ismert, indokolt eltérések az <see cref="IsmertElteresek"/> listában.
@@ -28,6 +28,10 @@ namespace WStation.Tests
         {
             { ("update", "current"), "a futó program verziója: a mag szerelvényének verziója (3.0), nem 2.2.8" },
         };
+
+        // 2.3: a rögzített (2.x) címek mai helye – minden az alap munkaterületen, kivéve a rendszerszintűvé vált végpontokat
+        static readonly string[] Rendszerszintu = { "/api/langs", "/api/update" };
+        static string MaiCim(string regi) => (Rendszerszintu.Contains(regi) ? "/api/sys" : "/api/ws/alap") + regi.Substring("/api".Length);
 
         public static IEnumerable<object[]> Hivasok() => GoldenMinta.Hivasok().Select(h => new object[] { h.Id });
 
@@ -42,13 +46,16 @@ namespace WStation.Tests
         public void A_valasz_egyezik_a_2_2_8_valaszaval(string id)
         {
             var h = GoldenMinta.Hivasok().Single(x => x.Id == id);
-            var ws = GoldenMinta.Betolt();
+            var registry = GoldenMinta.Betolt();
             int status;
             string body;
             // rögzített óra: a mintaadat utolsó mérésének ideje (today.now.t), így az ageMin a rögzített 0
-            using (Ctx.Enter(ws))
             using (Clock.Freeze(GoldenMinta.UtolsoMeresUtc))
-                body = Api.Handle(h.Utvonal, ParseQuery(h.Lekerdezes), "GET", out status);
+            {
+                var valasz = ApiRouter.Handle(registry, MaiCim(h.Utvonal), ParseQuery(h.Lekerdezes), "GET", null);
+                status = valasz.Status;
+                body = valasz.Text;
+            }
             body = Normalizal(body ?? "", GoldenMinta.Mappa);
 
             Assert.Equal(h.Allapot, status);
@@ -241,20 +248,22 @@ namespace WStation.Tests
         }
 
         static readonly object BetoltZar = new();
-        static WorkspaceContext? ws;
+        static WorkspaceRegistry? registry;
 
-        /// <summary>A mag elindítása a mintaadaton – ugyanúgy, mint a rögzítőben (ablak és szerver nélkül). A munkaterületét adja vissza.</summary>
-        public static WorkspaceContext Betolt()
+        /// <summary>A mag elindítása a mintaadaton – ugyanúgy, mint a rögzítőben (ablak és szerver nélkül). A mintaadat az alap munkaterület.</summary>
+        public static WorkspaceRegistry Betolt()
         {
             lock (BetoltZar)
             {
-                if (ws != null) return ws;
+                if (registry != null) return registry;
                 Assert.True(Egyezik || !OperatingSystem.IsWindows(), Uzenet);
-                // 2.1: a mintaadat egy munkaterület; a hívások ebbe lépnek be (Ctx.Enter)
-                var w = TesztKornyezet.Betolt(Mappa);
+                var r = new WorkspaceRegistry(Mappa);
+                var w = r.Open(WorkspaceRegistry.BaseId);
+                for (int i = 0; i < 1200 && w.Status == "loading"; i++) Thread.Sleep(100);
+                Assert.True(w.Status == "ready", "A mintaadat nem töltődött be: " + w.Status + " – " + w.Message);
                 Thread.Sleep(500);   // az induláskori mentés-ellenőrzés (háttérszál) fusson le, mielőtt hívni kezdünk – mint a rögzítőben
-                ws = w;
-                return ws;
+                registry = r;
+                return registry;
             }
         }
     }

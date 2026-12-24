@@ -45,6 +45,7 @@
     <button data-tab="beallitasok"><svg viewBox="0 0 24 24"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.7 1.7 1l.4 2.6h4l.4-2.6c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5L19.4 13zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>Beállítások</button>
   </nav>
   <div class="actions">
+    <label id="wsBox" class="ws-box hidden" title="Munkaterület: melyik állomás adatait látod"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg><select class="sel" id="wsSel" aria-label="Munkaterület"></select></label>
     <button id="btnTheme" class="icon-btn" title="Világos / sötét téma"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.39 5.39 0 0 1-4.4 2.26 5.4 5.4 0 0 1-3.14-9.8A9.3 9.3 0 0 0 12 3z"/></svg></button>
     <div id="busy" class="busy hidden" role="status"><div class="mini-spin"></div><span id="busyText"></span><button class="btn small hidden" id="btnCancelDl" title="A letöltés leállítása – a már letöltött napok megmaradnak">Megszakítás</button></div>
     <button id="btnRefresh" class="btn primary" title="Új adatok letöltése a Weather Undergroundról, majd megjelenítése">
@@ -56,6 +57,7 @@
 
 <main id="main" tabindex="-1">
   <div id="updateBanner" class="banner update hidden"></div>
+  <div id="wsNotice" class="banner hidden" role="status"></div>
   <div id="staleBanner" class="banner hidden"></div>
 
   <section class="page" data-page="attekintes">
@@ -385,6 +387,13 @@
       </div>
 
       <div class="card">
+        <h3>Munkaterületek</h3>
+        <p>Több időjárás-állomásod van? Mindegyik külön munkaterület lehet, a saját méréseivel, naplóival és beállításaival. Ha legalább kettő van, a fejlécben válthatsz közöttük.</p>
+        <div id="wsList"></div>
+        <div class="row2"><button class="btn" id="wsNew">+ Új munkaterület…</button></div>
+      </div>
+
+      <div class="card">
         <h3>Helyszín</h3>
         <p>A hely neve, az időzóna és néhány helyfüggő érték. Az alapértékek a budaörsi állomáshoz valók.</p>
         <div id="placeBox"></div>
@@ -392,16 +401,18 @@
         <div class="msg" id="placeMsg" role="status"></div>
       </div>
 
-      <div class="card">
+      <div class="card ws-card">
         <h3>Riasztások (Windows-értesítés)</h3>
         <p>A Letöltő minden futáskor ellenőrzi – ütemezve akkor is szól, ha ez az ablak zárva van.</p>
+        <p class="ws-note"><b>Ennél a munkaterületnél</b> nincs automatikus letöltés, ezért riasztás is csak akkor jöhet, amikor a Frissítés gombbal letöltesz.</p>
         <div id="alertBox"></div>
         <div class="row2"><button class="btn primary" id="alertSave">Mentés</button><button class="btn" id="alertTest">Próba-értesítés</button></div>
         <div class="msg" id="alertMsg"></div>
       </div>
 
-      <div class="card">
+      <div class="card ws-card ws-only-base">
         <h3>Automatikus letöltés</h3>
+        <p class="ws-note">Az automatikus letöltés egyelőre csak az alap munkaterületnél állítható, mert a Windows Feladatütemezőjében egyetlen letöltési feladat van, és az az alap munkaterülethez tartozik. Itt a jobb felső Frissítés gombbal töltheted le az új méréseket.</p>
         <p>A Letöltő a háttérben, a Windows Feladatütemezőjével fut (akkor is, ha ez az ablak zárva van), és nem nyit ablakot.</p>
         <p>Jelenleg: <b id="schedNow">…</b></p>
         <div class="row2">
@@ -468,7 +479,7 @@
         <dl class="kv" id="folders"></dl>
         <div class="row2">
           <button class="btn" data-open="data">Adatok mappa</button>
-          <button class="btn" data-open="base">Programmappa</button>
+          <button class="btn" data-open="base" id="btnOpenBase">Programmappa</button>
           <button class="btn" data-open="backup">Biztonsági mentések</button>
         </div>
         <div class="hint">Biztonság: a program csak ebbe a mappába ír (kivétel: az asztali parancsikon és az ütemezett feladat, amit a telepítő hoz létre, valamint az Excel-export, amelynek helyét te választod).</div>
@@ -509,6 +520,7 @@
 <script src="calendar.js"></script>
 <script src="week.js"></script>
 <script src="params.js"></script>
+<script src="workspaces.js"></script>
 <script src="drought.js"></script>
 <script src="explain.js"></script>
 <script src="fx.js"></script>

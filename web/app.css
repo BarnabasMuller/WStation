@@ -195,6 +195,15 @@ footer .warn { color: var(--warn-ink); }
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
 .actions { display: flex; align-items: center; gap: 14px; min-width: 0; }
+/* munkaterület-választó (csak több munkaterületnél látszik) és a nem alap munkaterületen másképp működő kártyák */
+.ws-box { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.ws-box.hidden { display: none; }
+.ws-box svg { width: 18px; height: 18px; fill: var(--accent); flex: none; }
+.ws-box select { max-width: 200px; text-overflow: ellipsis; }
+.ov-ws { margin-top: 18px; color: var(--muted); }
+.ws-note { display: none; }
+.ws-other .ws-note { display: block; }
+.ws-other.ws-only-base > :not(h3):not(.ws-note) { display: none; }
 .busy { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: max(13px, var(--minf)); max-width: 46vw; }
 .busy span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mini-spin { width: 16px; height: 16px; flex: none; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent); animation: rot .9s linear infinite; }

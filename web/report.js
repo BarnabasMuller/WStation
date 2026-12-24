@@ -2,6 +2,7 @@
 /* Jelentés fül: havi időjárás-jelentés és éves időjárás-évkönyv, nyomtatható / PDF-be menthető */
 
 let repCharts = [];
+onWsReset(() => { repCharts = []; });
 function repState() {
   UI.rep = UI.rep || {};
   if (!UI.rep.mode) UI.rep.mode = 'month';

@@ -2,12 +2,13 @@
 /* „Mi változott” sáv az Áttekintés tetején: a legutóbbi megnyitás óta (24 órán belül: „Tegnap óta”) történt fontos dolgok */
 
 let PREV_OPEN = null, CHG_CLOSED = false, CHG_DONE = false;
+onWsReset(() => { PREV_OPEN = null; CHG_CLOSED = false; CHG_DONE = false; });
 // az indításkor egyszer: az előző megnyitás ideje, és az új mentése (a Frissítés gomb nem számít megnyitásnak)
 // 10.7: az új időpont csak akkor mentődik, ha a sáv legalább egy percig látszott – egy gyors újranyitás nem nyeli el a változásokat
 function markOpen() {
   PREV_OPEN = +UI.lastOpen || null;
   const now = Date.now();
-  setTimeout(() => { UI.lastOpen = now; saveUi(); }, 60000);
+  wsTimer(() => { UI.lastOpen = now; saveUi(); }, 60000);
 }
 // a sáv címe a tényleges időpontból: „Ma 12:28 óta”, „Tegnap 21:00 óta”, régebben a dátum
 function changesTitle(from) {

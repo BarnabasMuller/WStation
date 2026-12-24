@@ -2,6 +2,7 @@
 /* Eső fül: esőesemények listája, havi csapadék, szűrők */
 
 let RAIN = null, rainChart = null, rainSort = { k: 'start', dir: -1 };
+onWsReset(() => { RAIN = null; rainChart = null; rainSort = { k: 'start', dir: -1 }; });
 async function getRainEvents() { if (!RAIN) RAIN = await api('/api/rainevents'); return RAIN; }
 
 function rainFilterState() {

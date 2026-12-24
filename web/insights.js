@@ -11,7 +11,7 @@ function gotoRange(a, b, pad) {
     document.querySelectorAll('#ranges button').forEach(x => x.classList.remove('on'));
     chart.dispatchAction({ type: 'dataZoom', startValue: Math.max(META.first, a - pad), endValue: Math.min(META.last + H, b + pad) });
   };
-  go(); setTimeout(go, 60);
+  go(); wsTimer(go, 60);
 }
 
 // ------------------------------------------------------------------ nap és hold (internet nélkül, csillagászati közelítéssel)
@@ -187,6 +187,7 @@ async function renderInsights() {
 
 // felhőzet-becslés: a legutóbbi és a napi átlagok (új adatnál ürül, lásd onDataLoaded)
 let CLOUD_NOW = null, CLOUD_DAYS = null;
+onWsReset(() => { CLOUD_NOW = CLOUD_DAYS = null; MARKS = null; });
 async function getCloudNow() { if (!CLOUD_NOW) CLOUD_NOW = await api('/api/cloud/now'); return CLOUD_NOW; }
 async function getCloudDays() {
   if (!CLOUD_DAYS) { const d = await api('/api/cloud/days'); d.idx = {}; (d.date || []).forEach((s, i) => d.idx[s] = i); CLOUD_DAYS = d; }

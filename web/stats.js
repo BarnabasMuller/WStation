@@ -5,6 +5,7 @@ let stMonths = null, stHm = null, stCycle = null, stCmp = null;
 let ST_LAST = null;   // a legutóbbi érvényes időszak-lista
 // kérésszámlálók: gyors gépelésnél egy régebbi (lassabb) válasz ne írja felül az újabbat
 let stToken = 0, hmToken = 0, qToken = 0;
+onWsReset(() => { stMonths = stHm = stCycle = stCmp = null; ST_LAST = null; stToken++; hmToken++; qToken++; });
 
 function countRows(rec) {
   const c = rec.counts, fr = rec.frost;
@@ -22,7 +23,7 @@ function stParam() { return '&ranges=' + encodeURIComponent(rangeParam(ST_LAST |
 // egy időpont kiemelése az idővonalon (rekordnál)
 function highlightTime(t, label) {
   gotoRange(t - 20 * H, t + 20 * H, 4 * H);
-  setTimeout(() => {
+  wsTimer(() => {
     if (!chart) return;
     chart.setOption({ series: [{ id: 'tLo', markLine: { symbol: ['none', 'circle'], silent: true, animation: false, data: [{ xAxis: t, lineStyle: { color: '#e11d48', width: 2 }, label: { formatter: '★ ' + (label || ''), color: '#e11d48', position: 'insideEndTop' } }] } }] });
   }, 300);

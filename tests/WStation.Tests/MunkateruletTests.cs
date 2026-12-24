@@ -42,15 +42,15 @@ namespace WStation.Tests
         // időtől nem függő (vagy rögzített órával determinisztikus) olvasó hívások; a status a mappa útvonalát is visszaadja
         static readonly (string Utvonal, string Lekerdezes)[] Hivasok =
         {
-            ("/api/status", ""),
-            ("/api/days", ""),
-            ("/api/series", "n=300"),
-            ("/api/records", ""),
-            ("/api/hourly", "metric=temp"),
-            ("/api/quality", ""),
-            ("/api/cloud/days", ""),
-            ("/api/drought", ""),
-            ("/api/today", ""),
+            ("status", ""),
+            ("days", ""),
+            ("series", "n=300"),
+            ("records", ""),
+            ("hourly", "metric=temp"),
+            ("quality", ""),
+            ("cloud/days", ""),
+            ("drought", ""),
+            ("today", ""),
         };
 
         static readonly DateTime RogzitettOra = new(2026, 9, 1, 12, 0, 0, DateTimeKind.Utc);
@@ -226,36 +226,36 @@ namespace WStation.Tests
         }
 
         [Fact]
-        public async Task Ket_szerver_ket_munkaterulettel_a_sajatjat_szolgalja_ki()
+        public async Task Egy_szerver_minden_kerest_a_cimben_levo_munkateruleten_szolgal_ki()
         {
-            var (a, b) = Ketto.Value;
-            var sa = new Server { Workspace = a };
-            var sb = new Server { Workspace = b };
-            sa.Start(0);
-            sb.Start(0);
+            string otthon = TesztKornyezet.UjMappa("ws-szerver");
+            Directory.CreateDirectory(otthon);
+            var reg = new WorkspaceRegistry(otthon, true, w => w.Status = "ready");
+            var masik = reg.Create("Másik");
+            var s = new Server { Registry = reg };
+            s.Start(0);
             try
             {
                 using var http = new HttpClient();
-                async Task<string> Status(Server s)
+                async Task<string> Status(string id)
                 {
-                    var req = new HttpRequestMessage(HttpMethod.Get, s.Url + "api/status");
+                    var req = new HttpRequestMessage(HttpMethod.Get, s.Url + "api/ws/" + id + "/status");
                     req.Headers.Add("Cookie", "wst_" + s.Port + "=" + s.Token);
                     var resp = await http.SendAsync(req);
                     Assert.Equal(200, (int)resp.StatusCode);
                     return await resp.Content.ReadAsStringAsync();
                 }
-                var feladatok = Enumerable.Range(0, 40).Select(i => (B: i % 2 == 1, T: Status(i % 2 == 1 ? sb : sa))).ToList();
+                var feladatok = Enumerable.Range(0, 40).Select(i => (B: i % 2 == 1, T: Status(i % 2 == 1 ? masik.Id : "alap"))).ToList();
                 await Task.WhenAll(feladatok.Select(f => f.T));
                 foreach (var (melyikB, t) in feladatok)
                 {
                     using var doc = System.Text.Json.JsonDocument.Parse(await t);
-                    Assert.Equal((melyikB ? b : a).L.Base, doc.RootElement.GetProperty("dir").GetString());
+                    Assert.Equal(melyikB ? masik.Folder : reg.Find("alap").Folder, doc.RootElement.GetProperty("dir").GetString());
                 }
             }
             finally
             {
-                sa.Stop();
-                sb.Stop();
+                s.Stop();
             }
         }
     }

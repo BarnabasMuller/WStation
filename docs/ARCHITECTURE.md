@@ -108,6 +108,9 @@ an `Origin` equal to the server's own; this keeps other web pages from changing 
 
 | Endpoint | Purpose |
 |---|---|
+| **3.0** | Workspace endpoints live under `/api/ws/{id}/…` (`id`: `[a-z0-9]{1,16}`, e.g. `/api/ws/alap/today`), system endpoints under `/api/sys/…`; the 2.x `/api/…` addresses return 404. In the rows below `/api/x` means `/api/ws/{id}/x`, unless marked *sys* (`ApiRouter.cs`, `SysApi.cs`) |
+| *sys* `GET /api/sys/info` | version, host kind, capabilities |
+| *sys* `GET/POST /api/sys/workspaces`, `POST …/rename`, `…/delete`, `…/select` | list, create, rename, delete, remember the selected workspace |
 | `GET /api/status` | load / download progress |
 | `POST /api/refresh`, `POST /api/reload` | run the Downloader then reload, or reload only |
 | `GET /api/meta` | station, period, files, gaps, settings, calibration state |
@@ -122,9 +125,22 @@ an `Origin` equal to the server's own; this keeps other web pages from changing 
 | `GET/POST /api/calib` | rain gauge calibration |
 | `GET/POST /api/ui`, `/api/store/naplo`, `/api/store/futas` | UI state, garden diary, running log |
 | `GET/POST /api/alerts`, `POST /api/alerts/test` | Downloader alert settings, test notification |
-| `GET/POST /api/schedule`, `/api/backup`, `/api/dlsettings` | Task Scheduler, backups, Downloader ini keys |
-| `GET/POST /api/changelog`, `GET/POST /api/update`, `GET /api/langs` | change log, update check/install, available languages |
+| *sys* `GET/POST /api/sys/schedule`, `/api/sys/update`, `GET /api/sys/langs` | Task Scheduler (default workspace only), update check/install, available languages |
+| `GET/POST /api/backup`, `/api/dlsettings` | backups, Downloader ini keys |
+| `GET/POST /api/changelog` | change log |
 | `POST /api/export`, `GET /api/export.csv`, `POST /api/open` | Excel export, open a folder in Explorer |
+
+### Switching workspaces in the front end (3.0)
+
+`api()` and `post()` bind every request to the workspace that is current when the request **starts**. `switchWorkspace()`
+(`web/workspaces.js`) first sends the delayed UI save and waits for pending writes, then increments `wsEpoch`: responses,
+`sleep()` and `wsTimer()` callbacks of the old workspace never continue. Rules for new code:
+
+- every module-level variable that holds workspace data must be cleared in an `onWsReset(…)` next to its declaration
+  (`ApiCimekTests` checks this);
+- use `wsTimer()` instead of `setTimeout()` when the callback touches workspace data, and `{ signal: wsSignal() }` for
+  listeners added to static elements while rendering;
+- never call `fetch()` directly.
 
 ## Viewer front end (`web/`)
 

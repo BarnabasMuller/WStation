@@ -29,6 +29,10 @@ The code, file names and comments are in Hungarian. These are the terms you will
 | munkaterület | workspace | one data folder (`data\`, `appdata_*\`) with its own state – `WorkspaceContext` (3.0) |
 | munkaterület-környezet, belépés | workspace context, entering it | `Ctx.Current`, `using (Ctx.Enter(ws))` (3.0) |
 | nyilvántartás | workspace registry | `rendszer\munkateruletek.json`, `WorkspaceRegistry` (3.0) |
+| alap munkaterület | default (base) workspace | the home folder itself, id `alap` (3.0) |
+| otthonmappa | home folder | holds the programs and the registry; `ws.Home` (3.0) |
+| váltás, munkaterület-váltás | switching workspaces | `switchWorkspace`, `wsEpoch`, `onWsReset` in `web/` (3.0) |
+| varázsló | wizard | new workspace: name, API key, station (3.0) |
 | munkaterületi őr | workspace guard | `ws.Guard` (`WorkspaceGuard`): a munkaterület kódja csak a saját mappájába írhat (3.0) |
 
 ## Command-line switches
