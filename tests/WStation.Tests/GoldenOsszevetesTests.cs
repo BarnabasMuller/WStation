@@ -60,6 +60,13 @@ namespace WStation.Tests
 
             Assert.Equal(h.Allapot, status);
             string vart = File.ReadAllText(Path.Combine(GoldenMinta.GoldenDir, h.Fajl), Encoding.UTF8);
+            if (h.Allapot == 405)
+            {
+                // indokolt eltérés (4.1, PLAN-3.0 10.4): a 2.2.8 üres {} törzse helyett egységes, érthető hibaválasz
+                Assert.Equal("{}", vart.Trim());
+                Assert.Equal("{\"error\":\"Ez a cím ezt a műveletet nem fogadja.\"}", body);
+                return;
+            }
             using var a = JsonDocument.Parse(vart);
             using var b = JsonDocument.Parse(body);
             // az ageMin rögzített órával egyezik a golden fájllal, ezért nem hagyjuk ki; a loadMs (Stopwatch) és a loadedAt marad

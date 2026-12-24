@@ -78,20 +78,21 @@ namespace WStation.Tests
         {
             var r = Uj();
             Assert.Equal(404, Get(r, cim).Status);
-            Assert.Equal(404, Post(r, cim, "{}").Status);
+            // 4.1: a metódus vizsgálata a munkaterület keresése előtt van (a két „nincs” végpont csak GET-et fogad)
+            Assert.Equal(cim.Contains("/nincs/") ? 405 : 404, Post(r, cim, "{}").Status);
         }
 
-        // betöltött adattal (adat nélkül a munkaterület minden adatvégpontja, az ismeretlen is, 503-at ad, mint a 2.x-ben)
-        [GoldenTheory]
+        [Theory]
         [InlineData("nincsilyen")]
         [InlineData("../sys/info")]
         [InlineData("schedule")]       // az ütemezés rendszerszintű: munkaterületről nem állítható
         [InlineData("update")]
         [InlineData("langs")]
         [InlineData("status/")]
+        [InlineData("Status")]
         public void Munkaterulet_ismeretlen_vegpontja_404(string vegpont)
         {
-            var r = GoldenMinta.Betolt();
+            var r = Uj();   // 4.1: adat nélkül is 404 (a 2.x ilyenkor 503-at adott)
             Assert.Equal(404, Get(r, "/api/ws/alap/" + vegpont).Status);
             Assert.Equal(404, Post(r, "/api/ws/alap/" + vegpont, "{}").Status);
         }

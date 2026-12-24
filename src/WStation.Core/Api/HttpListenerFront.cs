@@ -16,28 +16,14 @@ namespace WStation.Core
         HttpListener listener;
         public int Port;
         public string Url { get { return "http://localhost:" + Port + "/"; } }
-        // munkamenet-azonosító (2.2.7.2): minden indításkor új, véletlen érték. Csak a program saját ablaka (ill. a
-        // böngészős módban megnyitott cím) kapja meg; ebből HttpOnly cookie lesz, és a helyi API csak ezzel válaszol –
-        // így egy másik helyi program nem töltheti le pl. a biztonsági mentést
-        public readonly string Token = NewToken();
+        // 4.1: a hitelesítés és a kérés ellenőrzése a kapué (ApiGate); itt a gépnév, a süti beállítása és a statikus fájlok vannak
+        public DesktopTokenAuth Auth = new DesktopTokenAuth();
+        ApiGate gate;
+        public string Token { get { return Auth.Token; } }
         // portfüggő név (2.2.8): a localhost cookie-jai minden portnak közösek, így két egyszerre futó példány
         // (két külön mappából, böngészős módban) nem írja felül egymás azonosítóját
         string CookieName { get { return "wst_" + Port; } }
         public string AuthUrl { get { return Url + "?t=" + Token; } }
-        static string NewToken()
-        {
-            var b = new byte[24];
-            using (var r = System.Security.Cryptography.RandomNumberGenerator.Create()) r.GetBytes(b);
-            return BitConverter.ToString(b).Replace("-", "").ToLowerInvariant();
-        }
-        bool Authed(HttpListenerRequest req)
-        {
-            var c = req.Cookies[CookieName];
-            if (c == null || c.Value == null || c.Value.Length != Token.Length) return false;
-            int diff = 0;
-            for (int i = 0; i < Token.Length; i++) diff |= c.Value[i] ^ Token[i];   // állandó idejű összevetés
-            return diff == 0;
-        }
         public string WebDir; // fejlesztéshez: ha meg van adva, a felület fájljait innen olvassa
         // 2.3: a munkaterületek nyilvántartása; minden API-kérés a címében lévő munkaterületbe lép be (ApiRouter, PLAN-3.0 6.5)
         public WorkspaceRegistry Registry;
@@ -68,6 +54,7 @@ namespace WStation.Core
                 }
             }
             if (listener == null) throw new Exception("Nem sikerült helyi portot nyitni a felülethez.");
+            gate = new ApiGate(Registry, Auth, false);
             var th = new Thread(Loop) { IsBackground = true, Name = "http" };
             th.Start();
             evictTimer = new Timer(_ => Registry.EvictIdle(), null, EvictEvery, EvictEvery);
@@ -108,7 +95,7 @@ namespace WStation.Core
                 // belépés a munkamenet-azonosítóval: cookie, majd átirányítás a címre (az azonosító így nem marad a címsorban)
                 if ((path == "/" || path == "/index.html") && req.QueryString["t"] != null)
                 {
-                    if (req.QueryString["t"] == Token)
+                    if (Auth.Matches(req.QueryString["t"]))
                     {
                         resp.Headers.Add("Set-Cookie", CookieName + "=" + Token + "; Path=/; HttpOnly; SameSite=Strict");
                         resp.StatusCode = 302;
@@ -118,47 +105,19 @@ namespace WStation.Core
                     resp.Close();
                     return;
                 }
-                if (path.StartsWith("/api/") && !Authed(req))
-                {
-                    var nb = Encoding.UTF8.GetBytes("{\"error\":\"Nincs jogosultság: a felületet a programból nyisd meg.\"}");
-                    resp.StatusCode = 401;
-                    resp.ContentType = "application/json; charset=utf-8";
-                    resp.OutputStream.Write(nb, 0, nb.Length);
-                    resp.Close();
-                    return;
-                }
                 byte[] body;
                 string type;
                 int status = 200;
                 if (path.StartsWith("/api/"))
                 {
-                    // módosító kérések csak a saját felületről: saját fejléc és (ha van) saját Origin kell,
-                    // így egy idegen weboldal nem tud a háttérből beállítást írni
-                    string reqBody = null;
-                    if (req.HttpMethod != "GET")
+                    var c = req.Cookies[CookieName];
+                    var api = gate.Handle(new ApiRequest
                     {
-                        string origin = req.Headers["Origin"];
-                        if (req.Headers["X-Idojaras"] != "1" || (origin != null && origin != "http://localhost:" + Port && origin != "http://127.0.0.1:" + Port))
-                        {
-                            resp.StatusCode = 403;
-                            resp.Close();
-                            return;
-                        }
-                        // a kéréstörzs legfeljebb 10 MB (a legnagyobb valós JSON is ennek töredéke): egy óriási kérés ne fogyassza el a memóriát
-                        if (req.ContentLength64 > MaxBody) { resp.StatusCode = 413; resp.Close(); return; }
-                        using (var sr = new StreamReader(req.InputStream, Encoding.UTF8))
-                        {
-                            var buf = new char[8192]; var sb = new StringBuilder(); int n;
-                            while ((n = sr.Read(buf, 0, buf.Length)) > 0)
-                            {
-                                sb.Append(buf, 0, n);
-                                if (sb.Length > MaxBody) { resp.StatusCode = 413; resp.Close(); return; }
-                            }
-                            reqBody = sb.ToString();
-                        }
-                    }
-                    // csak a szó szerint így kért cím érvényes: „..”, „//” vagy %-kódolt alak (amit az Uri csendben átírna) 404
-                    var api = RawPath(req) == path ? ApiRouter.Handle(Registry, path, req.QueryString, req.HttpMethod, reqBody) : ApiRouter.NotFound();
+                        Path = path, RawPath = RawPath(req), Method = req.HttpMethod, Query = req.QueryString,
+                        Origin = req.Headers["Origin"], OwnOrigins = new[] { "http://localhost:" + Port, "http://127.0.0.1:" + Port },
+                        OwnHeader = req.Headers["X-Idojaras"], Cookie = c == null ? null : c.Value, Loopback = true,
+                        Body = req.HasEntityBody ? req.InputStream : null, ContentLength = req.ContentLength64
+                    });
                     body = api.Body; type = api.Type; status = api.Status;
                     if (api.FileName != null) resp.Headers["Content-Disposition"] = "attachment; filename=\"" + api.FileName + "\"";
                     resp.Headers["Cache-Control"] = "no-store";
@@ -183,10 +142,13 @@ namespace WStation.Core
             }
             catch (Exception ex)
             {
+                // a megszakadt kapcsolat nem hiba; minden más a hibanaplóba kerül (pl. a munkaterület nem tölthető be)
+                if (!(ex is HttpListenerException || ex is ObjectDisposedException))
+                    try { using (Registry.Enter(WorkspaceRegistry.BaseId)) AppState.Log("API: " + ex); } catch (Exception) { }
                 try
                 {
                     resp.StatusCode = 500;
-                    var b = Encoding.UTF8.GetBytes("{\"error\":" + "\"" + ex.Message.Replace("\"", "'").Replace("\\", "/") + "\"}");
+                    var b = ApiRouter.Error(500, "Váratlan hiba történt. A részletek a hibanaplóban vannak.").Body;
                     resp.ContentType = "application/json; charset=utf-8";
                     resp.OutputStream.Write(b, 0, b.Length);
                     resp.Close();
@@ -203,7 +165,6 @@ namespace WStation.Core
             return i < 0 ? raw : raw.Substring(0, i);
         }
 
-        const int MaxBody = 10 * 1024 * 1024;
         const string Csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; " +
                            "object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 

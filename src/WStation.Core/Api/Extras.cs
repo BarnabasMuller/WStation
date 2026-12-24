@@ -14,11 +14,13 @@ namespace WStation.Core
     static class UiSettings
     {
         static readonly object Lock = new object();
-        static string FilePath { get { return Path.Combine(AppState.L.App, "felulet.json"); } }
+        // 4.1: szerepenként külön fájl – a néző témaváltása nem írja át az adminét
+        static string PathOf(Role role) { return Path.Combine(AppState.L.App, role == Role.Nezo ? "felulet_nezo.json" : "felulet.json"); }
 
-        public static string Handle(string method, string body, out int status)
+        public static string Handle(string method, string body, Role role, out int status)
         {
             status = 200;
+            string FilePath = PathOf(role);
             lock (Lock)
             {
                 if (method == "POST")
@@ -46,12 +48,12 @@ namespace WStation.Core
         }
 
         // a felület nyelve (az exporthoz)
-        public static string Lang()
+        public static string Lang(Role role)
         {
             try
             {
                 int st;
-                var d = Json.DeserializeObject(Handle("GET", null, out st)) as System.Collections.Generic.Dictionary<string, object>;
+                var d = Json.DeserializeObject(Handle("GET", null, role, out st)) as System.Collections.Generic.Dictionary<string, object>;
                 object v;
                 if (d != null && d.TryGetValue("lang", out v) && v != null && Langs.Exists(Convert.ToString(v))) return Convert.ToString(v);
             }
@@ -60,12 +62,12 @@ namespace WStation.Core
         }
 
         // a választott mértékegységek (units.temp/rain/wind/pres) – az exporthoz
-        public static string Unit(string key, string def)
+        public static string Unit(string key, string def, Role role)
         {
             try
             {
                 int st;
-                var d = Json.DeserializeObject(Handle("GET", null, out st)) as System.Collections.Generic.Dictionary<string, object>;
+                var d = Json.DeserializeObject(Handle("GET", null, role, out st)) as System.Collections.Generic.Dictionary<string, object>;
                 object u;
                 if (d != null && d.TryGetValue("units", out u) && u is System.Collections.Generic.Dictionary<string, object>)
                 {
@@ -81,39 +83,40 @@ namespace WStation.Core
         // ---- 2.3: munkaterületek
 
         /// <summary>A munkaterület felületi beállításai; <c>null</c>, ha a fájl sérült, üres szótár, ha még nincs.</summary>
-        static Dictionary<string, object> Load()
+        static Dictionary<string, object> Load(Role role)
         {
+            string FilePath = PathOf(role);
             if (!File.Exists(FilePath)) return new Dictionary<string, object>();
             try { return Json.DeserializeObject(File.ReadAllText(FilePath, Encoding.UTF8)) as Dictionary<string, object>; }
             catch (Exception ex) { AppState.Log("A felulet.json nem olvasható: " + ex.Message); return null; }
         }
 
-        static void Save(Dictionary<string, object> d)
+        static void Save(Dictionary<string, object> d, Role role)
         {
             int st;
-            Handle("POST", Json.Serialize(d), out st);
+            Handle("POST", Json.Serialize(d), role, out st);
         }
 
         /// <summary>A legutóbb választott munkaterület azonosítója (az ALAP munkaterület környezetében hívandó), vagy <c>null</c>.</summary>
-        public static string SavedWorkspace()
+        public static string SavedWorkspace(Role role = Role.Admin)
         {
             lock (Lock)
             {
-                var d = Load(); object v;
+                var d = Load(role); object v;
                 return d != null && d.TryGetValue("workspace", out v) ? v as string : null;
             }
         }
 
         /// <summary>A választás mentése az alap munkaterület felületi beállításai közé (a többi beállítás érintetlen). Sérült fájlt nem ír felül: <c>false</c>.</summary>
-        public static bool SaveWorkspace(string id)
+        public static bool SaveWorkspace(string id, Role role = Role.Admin)
         {
             lock (Lock)
             {
-                var d = Load(); object v;
+                var d = Load(role); object v;
                 if (d == null) return false;
                 if (d.TryGetValue("workspace", out v) && v as string == id) return true;
                 d["workspace"] = id;
-                Save(d);
+                Save(d, role);
                 return true;
             }
         }
@@ -122,7 +125,7 @@ namespace WStation.Core
         public static Dictionary<string, object> SeedForNew()
         {
             Dictionary<string, object> d;
-            lock (Lock) d = Load() ?? new Dictionary<string, object>();
+            lock (Lock) d = Load(Role.Admin) ?? new Dictionary<string, object>();
             var res = new Dictionary<string, object>();
             object v;
             foreach (var k in new[] { "lang", "theme" }) if (d.TryGetValue(k, out v) && v is string) res[k] = v;
@@ -141,7 +144,7 @@ namespace WStation.Core
         }
 
         /// <summary>A kezdő beállítások kiírása az új (belépett) munkaterületbe.</summary>
-        public static void WriteSeed(Dictionary<string, object> seed) { if (seed.Count > 0) lock (Lock) Save(seed); }
+        public static void WriteSeed(Dictionary<string, object> seed) { if (seed.Count > 0) lock (Lock) Save(seed, Role.Admin); }
     }
 
     // Egyszerű Excel-export: napi összesítő CSV a felület nyelvén és számformátumával (9.9)
@@ -182,17 +185,17 @@ namespace WStation.Core
             return Ci.Dec == "," ? ";" : ",";
         }
 
-        public static string DailyCsv(Dataset ds, bool raw = false)
+        public static string DailyCsv(Dataset ds, bool raw = false, Role role = Role.Admin)
         {
             var sb = new StringBuilder();
             if (ds == null) return "";
-            string lang = UiSettings.Lang(), sep = SetLang(lang, out NumFmt Ci, out string[] Dirs);
+            string lang = UiSettings.Lang(role), sep = SetLang(lang, out NumFmt Ci, out string[] Dirs);
             string N(double v, int dec) => Export.N(Ci, v, dec);
             string Dir(double deg) => Export.Dir(Dirs, deg);
             Func<string, string> L = h => Langs.T(h, lang);
             // a felületen választott mértékegységekben (belül minden metrikus)
-            bool f = UiSettings.Unit("temp", "C") == "F", inch = UiSettings.Unit("rain", "mm") == "in", inHg = UiSettings.Unit("pres", "hPa") == "inHg";
-            string wu = UiSettings.Unit("wind", "kmh");
+            bool f = UiSettings.Unit("temp", "C", role) == "F", inch = UiSettings.Unit("rain", "mm", role) == "in", inHg = UiSettings.Unit("pres", "hPa", role) == "inHg";
+            string wu = UiSettings.Unit("wind", "kmh", role);
             string tl = f ? "°F" : "°C", rl = inch ? "in" : "mm", pl = inHg ? "inHg" : "hPa";
             string wl = wu == "kn" ? L("csomó") : wu == "ms" ? "m/s" : wu == "mph" ? "mph" : wu == "bft" ? "Bft" : "km/h";
             Func<double, double> T = c => f ? c * 9 / 5 + 32 : c;

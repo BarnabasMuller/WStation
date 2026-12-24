@@ -12,77 +12,14 @@ namespace WStation.Core
 {
     /// <summary>
     /// A rendszerszintű végpontok (<c>/api/sys/…</c>, PLAN-3.0 6.5, 12.). Az alap munkaterület környezetében futnak: a nyelvi fájlok, az ütemezés
-    /// és a program frissítése az otthonmappához tartozik. A végpontok EGY táblában vannak (<see cref="Routes"/>); a módosítókat a
-    /// <c>Modifies</c> jelöli – az S4 szerepellenőrzése ide (és az <see cref="ApiRouter.Modifies"/>-ba) köthető be.
+    /// és a program frissítése az otthonmappához tartozik. A címek és a szerepek: <see cref="RouteTable"/>.
     /// </summary>
     static class SysApi
     {
-        sealed class Route
-        {
-            public string Name, Method;
-            public bool Modifies;
-            public Func<Request, string> Run;
-        }
-
-        sealed class Request
-        {
-            public WorkspaceRegistry Registry;
-            public NameValueCollection Query;
-            public string Body;
-            public int Status = 200;
-        }
-
-        /// <summary>Hibás vagy nem teljesíthető kérés; az üzenet a felhasználónak szól (kész mondat, a felület fordítja).</summary>
-        sealed class SysError : Exception
-        {
-            public readonly int Status;
-            public SysError(int status, string message) : base(message) { Status = status; }
-        }
-
-        static Route Read(string name, Func<Request, string> run) { return new Route { Name = name, Method = "GET", Modifies = false, Run = run }; }
-        static Route Write(string name, Func<Request, string> run) { return new Route { Name = name, Method = "POST", Modifies = true, Run = run }; }
-
-        static readonly Route[] Routes =
-        {
-            Read ("info",               r => InfoJson()),
-            Read ("langs",              r => Langs.ListJson()),
-            Read ("schedule",           r => Api.ScheduleJson(null, null)),
-            Write("schedule",           r => Api.ScheduleJson(r.Body ?? "", r.Query["minutes"])),
-            Read ("update",             r => UpdateCheck.Json(false, out r.Status)),
-            Write("update",             r => UpdateCheck.Json(true, out r.Status)),
-            Read ("workspaces",         r => ListJson(r.Registry, null)),
-            Write("workspaces",         Create),
-            Read ("workspaces/known",   r => KnownJson(r.Registry)),
-            Write("workspaces/rename",  Rename),
-            Write("workspaces/delete",  Delete),
-            Write("workspaces/select",  Select),
-        };
-
-        public static bool Modifies(string name, string method)
-        {
-            var r = Routes.FirstOrDefault(x => x.Name == name && x.Method == method);
-            return r == null || r.Modifies;
-        }
-
-        public static ApiResponse Handle(WorkspaceRegistry registry, string name, NameValueCollection q, string method, string body)
-        {
-            if (!Routes.Any(x => x.Name == name)) return ApiRouter.NotFound();
-            var route = Routes.FirstOrDefault(x => x.Name == name && x.Method == method);
-            if (route == null) return ApiResponse.Json("{}", 405);
-            var req = new Request { Registry = registry, Query = q, Body = body };
-            using (registry.Enter(WorkspaceRegistry.BaseId))
-            {
-                try { return ApiResponse.Json(route.Run(req), req.Status); }
-                catch (SysError e) { return ApiResponse.Json(new JW().Obj().P("error", e.Message).End().ToString(), e.Status); }
-                // a nyilvántartás saját ellenőrzése (pl. két egyidejű, azonos nevű létrehozás); az üzenete nem kész mondat, ezért nem adjuk tovább
-                catch (ArgumentException) { return ApiResponse.Json(new JW().Obj().P("error", "Érvénytelen kérés.").End().ToString(), 400); }
-            }
-        }
-
         // ================================================================== info
 
         // csak ami ma értelmes: a szerep (S4) és a szervermód képességei később jönnek
-        static string InfoJson()
+        public static string Info(ApiCall c)
         {
             var win = Host.Desktop;
             var w = new JW().Obj().P("verzio", Api.Version).P("gazda", win != null ? "asztali" : "szerver");
@@ -98,10 +35,12 @@ namespace WStation.Core
         // ================================================================== munkaterületek
 
         /// <summary>A lista. Mappaútvonal nincs benne (azt a munkaterület saját <c>status</c> / <c>meta</c> válasza adja, mint eddig).</summary>
-        static string ListJson(WorkspaceRegistry reg, string createdId)
+        public static string List(ApiCall r) { return ListJson(r, null); }
+        static string ListJson(ApiCall r, string createdId)
         {
+            var reg = r.Registry;
             var list = reg.List();
-            string sel = UiSettings.SavedWorkspace();
+            string sel = UiSettings.SavedWorkspace(r.Role);
             if (sel == null || !list.Any(x => x.Id == sel)) sel = WorkspaceRegistry.BaseId;   // a mentett munkaterület már nincs meg: az alap nyílik
             var w = new JW().Obj().P("selected", sel);
             if (createdId != null) w.P("created", createdId);
@@ -116,8 +55,9 @@ namespace WStation.Core
         /// 2.4: a már használt API-kulcsok és állomások, az új munkaterület ablakának. A teljes kulcs soha nem kerül a válaszba, csak a vége; a felület a
         /// forrás munkaterület azonosítóját küldi vissza (<c>apiKeyFrom</c>). A munkaterületeket nem tölti be: csak a beállításfájljukat olvassa.
         /// </summary>
-        static string KnownJson(WorkspaceRegistry reg)
+        public static string Known(ApiCall r)
         {
+            var reg = r.Registry;
             var all = reg.List().OrderByDescending(x => x.IsBase).Select(x => new { x.Id, L = Layout.For(x.Folder) })
                 .Select(x => new { x.Id, x.L, Key = StationSetup.KeyOf(x.L), Station = StationSetup.StationOf(x.L) }).ToList();
             var w = new JW().Obj().Key("keys").Arr();
@@ -138,23 +78,23 @@ namespace WStation.Core
         }
 
         /// <summary>Az új munkaterület kulcsa: beírva (<c>apiKey</c>), vagy egy meglévő munkaterületé (<c>apiKeyFrom</c>) – pontosan az egyik.</summary>
-        static string NewKey(Request r, Dictionary<string, object> d)
+        static string NewKey(ApiCall r, Dictionary<string, object> d)
         {
             string key = Str(d, "apiKey"), from = Str(d, "apiKeyFrom");
             if (from.Length == 0) return key;
-            if (key.Length > 0) throw new SysError(400, "Érvénytelen kérés.");
+            if (key.Length > 0) throw new ApiError(400, "Érvénytelen kérés.");
             var src = r.Registry.Find(from);
             key = src == null ? null : StationSetup.KeyOf(Layout.For(src.Folder));
-            if (key == null) throw new SysError(400, "A kiválasztott munkaterületnek nincs használható API-kulcsa. Adj meg másik kulcsot.");
+            if (key == null) throw new ApiError(400, "A kiválasztott munkaterületnek nincs használható API-kulcsa. Adj meg másik kulcsot.");
             return key;
         }
 
-        static Dictionary<string, object> Fields(Request r)
+        static Dictionary<string, object> Fields(ApiCall r)
         {
             Dictionary<string, object> d = null;
             try { d = Json.DeserializeObject(r.Body ?? "") as Dictionary<string, object>; }
             catch (Exception) { /* a hibás JSON lent üresnek számít; a részletei (benne a kulcs!) nem kerülhetnek hibaüzenetbe */ }
-            if (d == null) throw new SysError(400, "Érvénytelen kérés.");
+            if (d == null) throw new ApiError(400, "Érvénytelen kérés.");
             return d;
         }
 
@@ -164,31 +104,31 @@ namespace WStation.Core
             return d.TryGetValue(key, out v) && v is string ? ((string)v).Trim() : "";
         }
 
-        static WorkspaceInfo Target(Request r, Dictionary<string, object> d)
+        static WorkspaceInfo Target(ApiCall r, Dictionary<string, object> d)
         {
             var info = r.Registry.Find(Str(d, "id"));
-            if (info == null) throw new SysError(404, "Nincs ilyen munkaterület.");
+            if (info == null) throw new ApiError(404, "Nincs ilyen munkaterület.");
             return info;
         }
 
         // a név szabályai a nyilvántartáséi (WorkspaceRegistry.CleanName); itt csak a felhasználónak szóló, fordítható mondatok
         static string CheckName(WorkspaceRegistry reg, string name, string selfId)
         {
-            if (name.Length == 0) throw new SysError(400, "Adj nevet a munkaterületnek.");
-            if (name.Length > WorkspaceRegistry.MaxNameLength || name.Any(char.IsControl)) throw new SysError(400, "A munkaterület neve legfeljebb 60 karakter lehet.");
+            if (name.Length == 0) throw new ApiError(400, "Adj nevet a munkaterületnek.");
+            if (name.Length > WorkspaceRegistry.MaxNameLength || name.Any(char.IsControl)) throw new ApiError(400, "A munkaterület neve legfeljebb 60 karakter lehet.");
             if (reg.List().Any(x => x.Id != selfId && string.Equals(x.Name, name, StringComparison.CurrentCultureIgnoreCase)))
-                throw new SysError(400, "Már van ilyen nevű munkaterület.");
+                throw new ApiError(400, "Már van ilyen nevű munkaterület.");
             return name;
         }
 
-        static string Create(Request r)
+        public static string Create(ApiCall r)
         {
             var d = Fields(r);
             string name = CheckName(r.Registry, Str(d, "name"), null);
             string key = NewKey(r, d), station = Str(d, "stationId").ToUpperInvariant();
             // az érték maga soha nem kerül az üzenetbe, naplóba vagy a válaszba
-            if (!StationSetup.ValidKey(key)) throw new SysError(400, "Az API-kulcs csak betűkből és számokból állhat (általában 32 karakter).");
-            if (!StationSetup.ValidStation(station)) throw new SysError(400, "Az állomásazonosító csak betűkből és számokból állhat (pl. IBUDAP123).");
+            if (!StationSetup.ValidKey(key)) throw new ApiError(400, "Az API-kulcs csak betűkből és számokból állhat (általában 32 karakter).");
+            if (!StationSetup.ValidStation(station)) throw new ApiError(400, "Az állomásazonosító csak betűkből és számokból állhat (pl. IBUDAP123).");
             var seed = UiSettings.SeedForNew();   // az alap nyelve, mértékegységei, témája, betűmérete – a kulcs és az állomás nem
             object l;
             string lang = seed.TryGetValue("lang", out l) && Langs.Exists((string)l) ? (string)l : "hu";
@@ -204,13 +144,13 @@ namespace WStation.Core
             catch (Exception ex) when (IsFileError(ex))
             {
                 AppState.Log("Az új munkaterület nem jött létre: " + ex.GetType().Name + " – " + ex.Message);
-                throw new SysError(500, "A munkaterület nem jött létre: a mappa vagy a beállításfájl nem írható.");
+                throw new ApiError(500, "A munkaterület nem jött létre: a mappa vagy a beállításfájl nem írható.");
             }
             ChangeLog.Add("Munkaterületek", "új munkaterület", null, name, null);
-            return ListJson(r.Registry, info.Id);
+            return ListJson(r, info.Id);
         }
 
-        static string Rename(Request r)
+        public static string Rename(ApiCall r)
         {
             var d = Fields(r);
             var info = Target(r, d);
@@ -221,36 +161,36 @@ namespace WStation.Core
                 catch (Exception ex) when (IsFileError(ex))
                 {
                     AppState.Log("A munkaterület nem nevezhető át: " + ex.Message);
-                    throw new SysError(500, "A munkaterület nem nevezhető át: a nyilvántartás nem írható.");
+                    throw new ApiError(500, "A munkaterület nem nevezhető át: a nyilvántartás nem írható.");
                 }
                 ChangeLog.Add("Munkaterületek", "munkaterület neve", info.Name, name, null);
             }
-            return ListJson(r.Registry, null);
+            return ListJson(r, null);
         }
 
-        static string Delete(Request r)
+        public static string Delete(ApiCall r)
         {
             var info = Target(r, Fields(r));
-            if (info.IsBase) throw new SysError(400, "Az alap munkaterület nem törölhető.");
+            if (info.IsBase) throw new ApiError(400, "Az alap munkaterület nem törölhető.");
             try { r.Registry.Remove(info.Id); }
-            catch (InvalidOperationException) { throw new SysError(409, "A munkaterület még használatban van (betöltés vagy letöltés fut). Várj egy kicsit, majd próbáld újra."); }
+            catch (InvalidOperationException) { throw new ApiError(409, "A munkaterület még használatban van (betöltés vagy letöltés fut). Várj egy kicsit, majd próbáld újra."); }
             catch (Exception ex) when (IsFileError(ex))
             {
                 AppState.Log("A munkaterület mappája nem nevezhető át: " + ex.Message);
-                throw new SysError(500, "A munkaterület nem törölhető: a mappája használatban van (nyitva van egy fájlja vagy ablaka?).");
+                throw new ApiError(500, "A munkaterület nem törölhető: a mappája használatban van (nyitva van egy fájlja vagy ablaka?).");
             }
             if (UiSettings.SavedWorkspace() == info.Id) UiSettings.SaveWorkspace(WorkspaceRegistry.BaseId);
             ChangeLog.Add("Munkaterületek", "munkaterület törölve", info.Name, null, null);
-            return ListJson(r.Registry, null);
+            return ListJson(r, null);
         }
 
         /// <summary>A választott munkaterület megjegyzése az alap munkaterület felületi beállításai között (a következő indulás ezt nyitja).</summary>
-        static string Select(Request r)
+        public static string Select(ApiCall r)
         {
             var info = Target(r, Fields(r));
             r.Registry.SetViewed(info.Id);
             bool ok = false;
-            try { ok = UiSettings.SaveWorkspace(info.Id); }
+            try { ok = UiSettings.SaveWorkspace(info.Id, r.Role); }
             catch (Exception ex) when (IsFileError(ex)) { AppState.Log("A választott munkaterület nem menthető: " + ex.Message); }
             return new JW().Obj().P("ok", ok).End().ToString();
         }

@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using WStation.Core.Common;
 using WStation.Core.Download;
@@ -109,7 +110,7 @@ namespace WStation.Core
         delegate double Getter(int i);
 
         // 2.3: a path a munkaterületi cím utolsó része („/api/ws/{id}/status” → „status”); a teljes címet az ApiRouter bontja fel és lép be a munkaterületbe.
-        // A rendszerszintű végpontok (nyelvek, ütemezés, frissítés, munkaterületek): SysApi.
+        // 4.1: a végpontok a RouteTable-ben vannak; ez a belépett munkaterületen, adminként futtat egyet (önteszt, tesztek).
         public static string Handle(string path, NameValueCollection q, string method, out int status)
         {
             return Handle(path, q, method, null, out status);
@@ -117,107 +118,72 @@ namespace WStation.Core
 
         public static string Handle(string path, NameValueCollection q, string method, string body, out int status)
         {
-            status = 200;
-            switch (path)
+            var route = RouteTable.Find("ws/" + path, method, out status);
+            if (route == null) return ApiRouter.NoRoute(status).Text;
+            var r = ApiRouter.Run(route, new ApiCall { Query = q, Method = method, Body = body });
+            status = r.Status;
+            return r.Text;
+        }
+
+        // ------------------------------------------------------------------ a RouteTable hosszabb kezelői
+
+        // böngészős módban a legutóbbi mentés letöltésként
+        public static ApiResponse LatestZip(ApiCall c)
+        {
+            var zip = BackupService.Latest();
+            if (zip == null) return ApiRouter.Error(404, "Még nincs biztonsági mentés – előbb készíts egyet.");
+            bool full = c.Query["full"] == "1";
+            return new ApiResponse { Body = BackupService.CopyBytes(zip, full), Type = "application/zip", FileName = BackupService.CopyName(zip, full) };
+        }
+
+        // böngészős módban letöltésként adjuk
+        public static ApiResponse ExportCsv(ApiCall c)
+        {
+            return new ApiResponse
             {
-                case "status": return StatusJson();
-                case "ui": return UiSettings.Handle(method, body, out status);
-                case "store/naplo": return JsonStore.Handle("naplo", method, body, out status);
-                case "store/futas": return JsonStore.Handle("futas", method, body, out status);
-                case "alerts": return AlertSettings.Handle(method, body, out status);
-                case "alerts/test":
-                    if (method != "POST") { status = 405; return "{}"; }
-                    return AlertSettings.Test(out status);
-                case "backup": return BackupJson(method, body, out status);
-                case "backup/copy":
-                    if (method != "POST") { status = 405; return "{}"; }   // Mentés ablakot nyit: csak POST
-                    return BackupService.CopyLatest(q["full"] == "1");
-                case "backup/restore":
-                    if (method != "POST") { status = 405; return "{}"; }
-                    return BackupService.Restore();
-                case "changelog": return ChangeLog.Handle(method, body, out status);
-                case "dlsettings": return DlSettings.Handle(method, body, out status);
-                case "ini": return IniEdit.Handle(method, body, false, out status);
-                case "ini/preview": return IniEdit.Handle(method, body, true, out status);
-                case "calib": return Calib.Handle(method, body, out status);
-                case "open":
-                    if (method != "POST") { status = 405; return "{}"; }
-                    return OpenFolder(q["what"], out status);
-                case "reload":
-                    // mellékhatásos kérés: csak POST (saját fejléccel), így egy idegen weboldal nem indíthatja el
-                    if (method != "POST") { status = 405; return "{}"; }
-                    AppState.RefreshAsync(false);
-                    return StatusJson();
-                case "refresh/cancel":
-                    if (method != "POST") { status = 405; return "{}"; }
-                    AppState.CancelDownload();
-                    return StatusJson();
-                case "refresh":
-                    if (method != "POST") { status = 405; return "{}"; }   // letöltést indít (API-kvóta): csak POST
-                    AppState.RefreshAsync(q["download"] != "0");
-                    return StatusJson();
-            }
-            var ds = AppState.Data;
-            if (ds == null) { status = 503; return StatusJson(); }
-            switch (path)
+                Body = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(Export.DailyCsv(c.Data, c.Query["raw"] == "1", c.Role))).ToArray(),
+                Type = "text/csv; charset=utf-8", FileName = Export.FileName()
+            };
+        }
+
+        public static string Records(ApiCall c) { int y; int.TryParse(c.Query["year"] ?? "0", out y); return Analysis.RecordsJson(c.Data, AppState.S, c.Query["clean"] != "0", y, c.Query["ranges"]); }
+        public static string Wind(ApiCall c) { var ds = c.Data; return Analysis.WindJson(ds, AppState.S, QLong(c.Query, "from", ds.T[0] * 1000), QLong(c.Query, "to", ds.T[ds.N - 1] * 1000)); }
+        public static string At(ApiCall c) { var ds = c.Data; return Analysis.AtJson(ds, QLong(c.Query, "t", ds.T[ds.N - 1] * 1000)); }
+
+        // felhőzet-becslés (TERV_4 5. pont)
+        public static string CloudSeries(ApiCall c)
+        {
+            var ds = c.Data;
+            return Cloud.SeriesJson(ds, AppState.S, QLong(c.Query, "from", (ds.T[ds.N - 1] - 7 * 86400) * 1000), QLong(c.Query, "to", (ds.T[ds.N - 1] + 1) * 1000));
+        }
+
+        // „Letöltés most”: csak a METAR-t kéri le (rövid időkorláttal; a fő letöltéshez nem nyúl)
+        public static string FetchMetar(ApiCall c)
+        {
+            var r = UpdateJob.Metar(TimeSpan.FromSeconds(40));
+            if (r.Cancelled) return "{\"error\":\"A METAR-letöltés nem fejeződött be 40 másodperc alatt.\"}";
+            if (r.Code != 0) return "{\"error\":\"A METAR nem érhető el (nincs internet, vagy hibás a repülőtér kódja). Részletek: appdata_letöltő\\\\lekerdezes_naplo.log\"}";
+            return Cloud.MetarJson(c.Data, AppState.S, AppState.L);
+        }
+
+        public static string DroughtConfig(ApiCall c)
+        {
+            try
             {
-                case "meta": return Meta(ds);
-                case "today": return Today(ds, AppState.S);
-                case "series": return Series(ds, AppState.S, q);
-                case "export":
-                    if (method != "POST") { status = 405; return "{}"; }   // Mentés ablakot nyit: csak POST
-                    return Export.SaveWithDialog(ds, q["raw"] == "1");
-                case "days": return Days(ds, q["clean"] != "0");
-                case "drought": return DroughtJson(ds);
-                case "rainevents": return Analysis.RainEventsJson(ds, q["clean"] != "0", AppState.S);
-                case "events": return Analysis.EventsJson(ds, AppState.S);
-                case "records": { int y; int.TryParse(q["year"] ?? "0", out y); return Analysis.RecordsJson(ds, AppState.S, q["clean"] != "0", y, q["ranges"]); }
-                case "wind": return Analysis.WindJson(ds, AppState.S, QLong(q, "from", ds.T[0] * 1000), QLong(q, "to", ds.T[ds.N - 1] * 1000));
-                // felhőzet-becslés (TERV_4 5. pont)
-                case "cloud": return Cloud.SeriesJson(ds, AppState.S, QLong(q, "from", (ds.T[ds.N - 1] - 7 * 86400) * 1000), QLong(q, "to", (ds.T[ds.N - 1] + 1) * 1000));
-                case "cloud/now": return Cloud.NowJson(ds, AppState.S);
-                case "cloud/days": return Cloud.DaysJson(ds, AppState.S);
-                case "cloud/metar":
-                    if (method == "POST")
-                    {
-                        // „Letöltés most”: csak a METAR-t kéri le (rövid időkorláttal; a fő letöltéshez nem nyúl)
-                        var r = UpdateJob.Metar(TimeSpan.FromSeconds(40));
-                        if (r.Cancelled) return "{\"error\":\"A METAR-letöltés nem fejeződött be 40 másodperc alatt.\"}";
-                        if (r.Code != 0) return "{\"error\":\"A METAR nem érhető el (nincs internet, vagy hibás a repülőtér kódja). Részletek: appdata_letöltő\\\\lekerdezes_naplo.log\"}";
-                    }
-                    return Cloud.MetarJson(ds, AppState.S, AppState.L);
-                case "hourly": return Analysis.HourlyJson(ds, q["metric"] ?? "temp", q["ranges"]);
-                case "quality": return Analysis.QualityJson(ds, q["ranges"]);
-                case "vars": return Analysis.VarsJson(ds, q);
-                case "at": return Analysis.AtJson(ds, QLong(q, "t", ds.T[ds.N - 1] * 1000));
-                case "drought/config":
-                    if (method != "POST") { status = 405; return "{}"; }
-                    try
-                    {
-                        // csonka / üres kérés (pl. "{}") ne állítsa vissza csendben az összes profilt és programot
-                        var o = Json.DeserializeObject(body ?? "") as Dictionary<string, object>;
-                        if (o == null || !o.ContainsKey("version") || !o.ContainsKey("programs")) throw new Exception("hiányos adat");
-                        DroughtStore.Save(DroughtStore.Parse(body));
-                    }
-                    catch (Exception ex) { status = 400; return new JW().Obj().P("error", "Érvénytelen beállítás: " + ex.Message).End().ToString(); }
-                    return DroughtJson(ds);
-                case "drought/reset":
-                    if (method != "POST") { status = 405; return "{}"; }
-                    DroughtStore.Save(DConfig.Defaults());
-                    return DroughtJson(ds);
-                case "drought/preset":
-                    if (method != "POST") { status = 405; return "{}"; }
-                    try { DroughtStore.SavePreset(q["kind"] ?? "", q["name"] ?? "", body); }
-                    catch (Exception ex) { status = 400; return new JW().Obj().P("error", ex.Message).End().ToString(); }
-                    return DroughtJson(ds);
-                case "presets": return DroughtStore.Serialize(DroughtStore.Presets());
-                case "drought/preset-delete":
-                    if (method != "POST") { status = 405; return "{}"; }
-                    DroughtStore.DeletePreset(q["kind"] ?? "", q["name"] ?? "");
-                    return DroughtJson(ds);
+                // csonka / üres kérés (pl. "{}") ne állítsa vissza csendben az összes profilt és programot
+                var o = Json.DeserializeObject(c.Body ?? "") as Dictionary<string, object>;
+                if (o == null || !o.ContainsKey("version") || !o.ContainsKey("programs")) throw new Exception("hiányos adat");
+                DroughtStore.Save(DroughtStore.Parse(c.Body));
             }
-            status = 404;
-            return "{\"error\":\"ismeretlen\"}";
+            catch (Exception ex) { throw new ApiError(400, "Érvénytelen beállítás: " + ex.Message); }
+            return DroughtJson(c.Data);
+        }
+
+        public static string DroughtPreset(ApiCall c)
+        {
+            try { DroughtStore.SavePreset(c.Query["kind"] ?? "", c.Query["name"] ?? "", c.Body); }
+            catch (Exception ex) { throw new ApiError(400, ex.Message); }
+            return DroughtJson(c.Data);
         }
 
         // body: {kind, minutes, time, days[]} – vagy (régi forma) ?minutes=N
@@ -257,7 +223,7 @@ namespace WStation.Core
         }
 
         // biztonsági mentés: állapot, beállítás, „Mentés most” (3.5: a program maga készíti)
-        static string BackupJson(string method, string body, out int status)
+        internal static string BackupJson(string method, string body, out int status)
         {
             status = 200;
             string dir = Path.Combine(AppState.L.DlApp, "mentesek");
@@ -295,7 +261,7 @@ namespace WStation.Core
         }
 
         // csak a program saját mappáit nyitja meg (nem fogad tetszőleges útvonalat)
-        static string OpenFolder(string what, out int status)
+        internal static string OpenFolder(string what, out int status)
         {
             status = 200;
             string p = what == "data" ? AppState.L.Data
@@ -311,25 +277,30 @@ namespace WStation.Core
             return "{\"ok\":true}";
         }
 
-        static string StatusJson()
+        internal static string StatusJson(ApiCall c)
         {
+            // a mappák útvonala és a betöltési hiba részlete (útvonal lehet benne) csak az adminé
+            bool admin = c.Role == Role.Admin;
             var w = new JW().Obj()
-                .P("status", AppState.Status).P("message", AppState.Message).P("progress", AppState.Progress)
-                .P("dir", AppState.L.Base).P("dataDir", AppState.L.Data).P("hasData", AppState.Data != null).P("version", Version)
+                .P("status", AppState.Status).P("message", admin || AppState.Status != "error" ? AppState.Message : "Hiba az adatok betöltésekor.").P("progress", AppState.Progress);
+            if (admin) w.P("dir", AppState.L.Base).P("dataDir", AppState.L.Data);
+            w.P("hasData", AppState.Data != null).P("version", Version)
                 .P("hasDownloader", true).P("downloadSerial", Interlocked.Read(ref Ctx.Current.DownloadSerial))
                 .P("downloadMessage", AppState.DownloadMessage).P("downloadOk", AppState.DownloadOk);
             return w.End().ToString();
         }
 
-        static string Meta(Dataset ds)
+        internal static string Meta(ApiCall c)
         {
+            var ds = c.Data;
             var s = AppState.S;
             var w = new JW().Obj();
             w.P("status", AppState.Status).P("version", Version);
             // koordináták: az adatokból, ha nincs, a Beállítások › Helyszín tartalékértéke (latSource jelzi)
             bool dataLL = !double.IsNaN(ds.Lat) && !double.IsNaN(ds.Lon);
             w.P("station", ds.Station).P("lat", dataLL ? ds.Lat : s.FallbackLat, 6).P("lon", dataLL ? ds.Lon : s.FallbackLon, 6)
-             .P("latSource", dataLL ? "adat" : "beállítás").P("dir", ds.Dir).P("baseDir", AppState.L.Base);
+             .P("latSource", dataLL ? "adat" : "beállítás");
+            if (c.Role == Role.Admin) w.P("dir", ds.Dir).P("baseDir", AppState.L.Base);
             w.P("place", s.PlaceName.Length > 0 ? s.PlaceName : ds.Neighborhood.Length > 0 ? ds.Neighborhood : ds.Station).P("neighborhood", ds.Neighborhood);
             w.P("n", ds.N).Ms("first", ds.T[0]).Ms("last", ds.T[ds.N - 1]);
             if (ds.CalibRes != null) w.Key("calib").Obj().P("active", ds.CalibRes.Active).P("factor", ds.CalibRes.Global, 3).P("mode", ds.CalibRes.Cfg.mode).P("period", ds.CalibRes.ByDay != null).End();
@@ -360,7 +331,7 @@ namespace WStation.Core
         // ------------------------------------------------------------------ napi adatok (naptár, heti összesítő)
 
         // oszlopos formában: minden mező egy tömb, a napok sorrendjében
-        static string Days(Dataset ds, bool clean)
+        internal static string Days(Dataset ds, bool clean)
         {
             var days = clean ? ds.Days : ds.DaysRaw;
             var w = new JW().Obj().P("clean", clean).P("count", days.Count);
@@ -385,7 +356,7 @@ namespace WStation.Core
 
         // ------------------------------------------------------------------ szárazság, locsolás
 
-        static string DroughtJson(Dataset ds)
+        internal static string DroughtJson(Dataset ds)
         {
             var cfg = DroughtStore.Get();
             var r = Drought.Compute(ds, cfg);
@@ -444,7 +415,7 @@ namespace WStation.Core
             return (ds.C[Col.PMAX][i] + ds.C[Col.PMIN][i]) / 2.0;
         }
 
-        static string Today(Dataset ds, Settings s)
+        internal static string Today(Dataset ds, Settings s)
         {
             var w = new JW().Obj();
             var now = ds.Now;
@@ -541,7 +512,7 @@ namespace WStation.Core
             return q[k] != null && long.TryParse(q[k], NumberStyles.Integer, Inv, out v) ? v : def;
         }
 
-        static string Series(Dataset ds, Settings s, NameValueCollection q)
+        internal static string Series(Dataset ds, Settings s, NameValueCollection q)
         {
             long fromMs = QLong(q, "from", ds.T[0] * 1000), toMs = QLong(q, "to", ds.T[ds.N - 1] * 1000);
             int n = (int)Math.Max(50, Math.Min(10000, QLong(q, "n", 1500)));
