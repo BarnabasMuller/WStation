@@ -95,7 +95,11 @@ namespace WStation.Tests
             Assert.Contains("Units=e értéke már nem támogatott", ki);
             Assert.Contains("Érvénytelen érték: MaxCallsPerRun=abc", ki);
             Assert.False(File.Exists(m.Fajl("data", "pillanatnyi_allapot.csv")));
-            Ellenoriz(m, "formatum");
+            // 3.1: a sorok sorrendje idő, azon belül állomás szerinti (a 2.2.8-é állomás, azon belül idő); minden más bájtra egyezik
+            var minta = Encoding.UTF8.GetString(Letolto.Minta("formatum", "idojaras_adatok.csv")).Split("\r\n");
+            var vart = minta.Take(1).Concat(minta.Skip(1).Where(x => x.Length > 0).OrderBy(x => x.Split('\t')[3], StringComparer.Ordinal).ThenBy(x => x, StringComparer.Ordinal)).Append("");
+            Assert.Equal(string.Join("\r\n", vart), Encoding.UTF8.GetString(File.ReadAllBytes(m.Fajl("data", "idojaras_adatok.csv"))));
+            Ellenoriz(m, "formatum", meresek: false, tobbletKeres: true);
         }
 
         [LetoltoFact]
@@ -254,14 +258,23 @@ namespace WStation.Tests
             Assert.Equal(Path.Combine(dir, "WStation.Downloader.exe"), Layout.For(dir).FindDownloader());
         }
 
-        static void Ellenoriz(Mappa m, string eset, bool kereses = true)
+        static void Ellenoriz(Mappa m, string eset, bool kereses = true, bool meresek = true, bool tobbletKeres = false)
         {
-            foreach (var f in new[] { "idojaras_adatok.csv", "napi_osszesito.csv" })
+            foreach (var f in meresek ? new[] { "idojaras_adatok.csv", "napi_osszesito.csv" } : new[] { "napi_osszesito.csv" })
                 Assert.True(Letolto.Minta(eset, f).SequenceEqual(File.ReadAllBytes(m.Fajl("data", f))), eset + ": " + f + " eltér a 2.2.8-étól");
             string pill = Path.Combine(Letolto.MintaMappa(eset), "pillanatnyi_allapot.csv");
             if (File.Exists(pill))
                 Assert.Equal(Letolto.LetoltveNelkul(File.ReadAllText(pill, Encoding.UTF8)), Letolto.LetoltveNelkul(File.ReadAllText(m.Fajl("data", "pillanatnyi_allapot.csv"), Encoding.UTF8)));
             Assert.Equal(Letolto.DatumNelkul(Letolto.Minta(eset, "beallitasok_ini.txt")), Letolto.DatumNelkul(File.ReadAllBytes(m.Fajl("appdata_letöltő", "beallitasok.ini"))));
+            if (tobbletKeres)
+            {
+                // 3.2: a hibás sor miatt kihagyott napot (2026-09-01) a motor egyszer újrakéri, a letöltési időszakon kívül is
+                string f = m.Fajl("keresek.txt");
+                var k = File.ReadAllLines(f);
+                Assert.Equal(3, k.Count(x => x.StartsWith("/v2/pws/history/all")));
+                Assert.StartsWith("/v2/pws/history/all", k[^1]);
+                File.WriteAllLines(f, k.Take(k.Length - 1));
+            }
             Assert.Equal(kereses ? File.ReadAllText(Path.Combine(Letolto.MintaMappa(eset), "keresek.txt")) : "", File.ReadAllText(m.Fajl("keresek.txt")));
         }
     }

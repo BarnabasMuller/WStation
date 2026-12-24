@@ -58,9 +58,30 @@ namespace WStation.Tests.LetoltoProba
             WebRequest.RegisterPrefix("https://aviationweather.gov/", at);
 
             Assembly asm = File.Exists(args[0]) ? Assembly.LoadFrom(args[0]) : Assembly.Load(args[0]);
+#if NET
+            // 3.2: a letöltő HttpClient-et használ; a hamis kiszolgálót a héj belső belépési pontja kapja meg
+            MethodInfo f = asm.GetType("WStation.Downloader.Program").GetMethod("Futtat", BindingFlags.Static | BindingFlags.NonPublic);
+            return (int)f.Invoke(null, new object[] { letoltoArgs, new AtiranyitoKezelo("http://localhost:" + port.ToString(Inv)) });
+#else
             object r = asm.EntryPoint.Invoke(null, new object[] { letoltoArgs });
             return (int)r;
+#endif
         }
+
+#if NET
+        sealed class AtiranyitoKezelo : System.Net.Http.DelegatingHandler
+        {
+            readonly string cel;
+            public AtiranyitoKezelo(string cel) : base(new System.Net.Http.SocketsHttpHandler()) { this.cel = cel; }
+            protected override System.Net.Http.HttpResponseMessage Send(System.Net.Http.HttpRequestMessage k, CancellationToken ct)
+            {
+                string host = k.RequestUri.Host;
+                if (k.RequestUri.Scheme != "https" || (host != "api.weather.com" && host != "aviationweather.gov")) throw new InvalidOperationException("váratlan cím: " + host);
+                k.RequestUri = new Uri(cel + k.RequestUri.PathAndQuery);
+                return base.Send(k, ct);
+            }
+        }
+#endif
 
         static int SzabadKapu()
         {
