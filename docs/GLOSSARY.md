@@ -44,6 +44,7 @@ The code, file names and comments are in Hungarian. These are the terms you will
 | `--mappa <dir>` | use this installed folder |
 | `--web <dir>` | serve UI files from disk (development) |
 | `--port <n>` | fixed port |
+| `--szerep nezo` | open read-only, as the "viewer" role (demo, testing) |
 | `--nowait` | Downloader: no prompts, for scheduled runs |
 | `--mentes [--most]` | Downloader: backup (now) |
 | `--csendes`, `--felmeres`, `--atvetel`, `--parancsikon`, `--utemezes`, `--cel` | Installer: silent, survey only, import from, shortcut, schedule minutes, target folder |

@@ -1419,7 +1419,8 @@ kezelő GET-et és POST-ot is fogad, a táblában két sor lesz. „–” = az 
 | `sys/workspaces` | néző | admin | Audit; törlésnél Sudo |
 | `sys/status` | néző (szűkített) / admin (teljes) | – | |
 | `sys/jobs` | admin | admin | ServerOnly |
-| `sys/notifications` | néző | admin | a POST: elvetés, beállítás |
+| `sys/notifications` | néző | – | minden munkaterületé |
+| `sys/notifications/read` | – | néző | olvasottság, szerepenként külön |
 | `sys/notify/targets` | admin | admin | Sudo, Audit, Encrypted (kimenő címek, jelszavak) |
 | `sys/audit` | admin | – | |
 | `sys/clienterror` | – | néző | óránkénti korlát |
