@@ -411,7 +411,7 @@ namespace WStation.Core
                 Guard.CreateDirectory(AppState.L.App);
                 string tmp = FilePath + ".tmp";
                 Guard.WriteAllText(tmp, Json.Serialize(c), new UTF8Encoding(false));
-                if (File.Exists(FilePath)) Guard.Replace(tmp, FilePath, null); else Guard.Move(tmp, FilePath);
+                Guard.ReplaceRetry(tmp, FilePath);
                 cached = c;
             }
         }
@@ -432,7 +432,7 @@ namespace WStation.Core
             Json.DeserializeObject(dataJson); // érvényes JSON?
             Guard.CreateDirectory(PresetDir);
             var o = new Dictionary<string, object> { { "kind", kind }, { "name", name.Trim() }, { "saved", Clock.Now.ToString("yyyy-MM-dd HH:mm") }, { "data", Json.DeserializeObject(dataJson) } };
-            Guard.WriteAllText(Path.Combine(PresetDir, SafeName(kind) + "__" + SafeName(name) + ".json"), Json.Serialize(o), new UTF8Encoding(false));
+            Guard.WriteAllTextAtomic(Path.Combine(PresetDir, SafeName(kind) + "__" + SafeName(name) + ".json"), Json.Serialize(o), new UTF8Encoding(false));
         }
 
         public static void DeletePreset(string kind, string name)

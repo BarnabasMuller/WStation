@@ -14,9 +14,11 @@ namespace WStation.Core.Common
         public static List<string> Merge(string path, string template)
         {
             if (!File.Exists(path)) return new List<string>();
-            return Guard.Locked(path, () => MergeUnlocked(path, template));   // a másik program se írjon bele közben (15.3)
+            // zár csak akkor, ha tényleg írni kell (3.3): a szokásos betöltés egy csak olvasható mappában is menjen
+            if (MergeUnlocked(path, template, false).Count == 0) return new List<string>();
+            return Guard.Locked(path, () => MergeUnlocked(path, template, true));   // a másik program se írjon bele közben (15.3)
         }
-        static List<string> MergeUnlocked(string path, string template)
+        static List<string> MergeUnlocked(string path, string template, bool write)
         {
             var added = new List<string>();
             if (!File.Exists(path)) return added;
@@ -53,10 +55,14 @@ namespace WStation.Core.Common
                 }
                 comments.Clear();
             }
-            if (added.Count > 0)
+            if (write && added.Count > 0)
             {
                 string prefix = text.EndsWith("\n") ? "" : "\r\n";
-                Guard.AppendAllText(path, prefix + "\r\n# --- Új beállítások (" + Clock.Now.ToString("yyyy-MM-dd") + ") ---" + sb, new UTF8Encoding(false));
+                // a másolat végére írunk, és egyben cseréljük (3.3)
+                string tmp = path + ".tmp";
+                Guard.Copy(path, tmp, true);
+                Guard.AppendAllText(tmp, prefix + "\r\n# --- Új beállítások (" + Clock.Now.ToString("yyyy-MM-dd") + ") ---" + sb, new UTF8Encoding(false));
+                Guard.ReplaceRetry(tmp, path);
             }
             return added;
         }

@@ -198,7 +198,7 @@ SzelesDelutanKmh=20
             {
                 Guard.CreateDirectory(L.App);
                 if (!File.Exists(path))
-                    Guard.WriteAllText(path, Template.Replace("\r\n", "\n").Replace("\n", "\r\n"), new UTF8Encoding(true));
+                    Guard.WriteAllTextAtomic(path, Template.Replace("\r\n", "\n").Replace("\n", "\r\n"), new UTF8Encoding(true));
                 else
                     IniMerge.Merge(path, Template); // frissítés után az új kulcsok bekerülnek
             }

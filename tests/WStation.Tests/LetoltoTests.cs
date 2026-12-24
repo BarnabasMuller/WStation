@@ -185,15 +185,15 @@ namespace WStation.Tests
         {
             using var m = new Mappa();
             m.Ini();
-            using var mutex = new Mutex(true, Letolto.MutexNev(m.Ut));
+            using var zar = Letolto.Zar(m);
             (int Kod, string Ki) r = default;
             var t = new Thread(() => r = Letolto.Fut(m.Ut, "ok"));
             t.Start();
-            // megvárjuk, amíg a letöltő a mutexre vár (a naplóba írja), aztán elengedjük (a tulajdonos – ez a – szál engedheti el)
+            // megvárjuk, amíg a letöltő a zárra vár (a naplóba írja), aztán elengedjük
             string naplo = m.Fajl("appdata_letöltő", "lekerdezes_naplo.log");
             var sw = Stopwatch.StartNew();
             while (!(File.Exists(naplo) && Olvas(naplo).Contains("Épp fut egy másik letöltés")) && sw.Elapsed.TotalSeconds < 60) Thread.Sleep(200);
-            mutex.ReleaseMutex();
+            zar.Dispose();
             t.Join();
             Assert.True(r.Kod == 0, r.Ki);
             Assert.Contains("Épp fut egy másik letöltés (pl. ütemezett feladat), megvárom", r.Ki);
@@ -208,11 +208,27 @@ namespace WStation.Tests
         }
 
         [Fact]
-        public void A_mutex_nev_kisbetusitese_invarians_modban_is_a_2_2_8_e()
+        public void A_kisbetusites_invarians_modban_is_kezeli_az_ekezetes_nagybetuket()
         {
-            // a letöltő mutexének neve a mappa útvonalának ToLowerInvariant()-jából készül; a 2.2.8 (.NET Framework) a magyar
-            // ékezetes nagybetűket is kisbetűsítette – ha a 3.0 (invariáns mód) nem tenné, a két változat nem látná egymást
+            // az asztali program egypéldányos zárjának neve a mappa útvonalának ToLowerInvariant()-jából készül, mint a 2.x-ben
             Assert.Equal("c:\\időjárás\\árvíztűrő tükörfúrógép", "C:\\IDŐJÁRÁS\\ÁRVÍZTŰRŐ TÜKÖRFÚRÓGÉP".ToLowerInvariant());
+        }
+
+        [LetoltoFact]
+        public void Ket_egyszerre_indulo_peldany_egymas_utan_fut_es_nem_kettoz()
+        {
+            using var m = new Mappa();
+            m.Ini("MinMinutesBetweenRecent=60");
+            (int Kod, string Ki)[] r = new (int, string)[2];
+            // a hamis kiszolgáló kéréslistája példányonként külön; amelyik másodiknak kap zárat, annak már nincs dolga
+            var t = Enumerable.Range(0, 2).Select(i => new Thread(() => r[i] = Letolto.Fut(m.Ut, "ok", kereslista: m.Fajl("keresek" + i + ".txt")))).ToList();
+            t.ForEach(x => x.Start());
+            t.ForEach(x => x.Join());
+            Assert.All(r, x => Assert.True(x.Kod == 0, x.Ki));
+            Assert.Contains(r, x => x.Ki.Contains("az utolsó friss lekérdezés"));
+            var sorok = File.ReadAllLines(m.Fajl("data", "idojaras_adatok.csv"));
+            Assert.Equal(sorok.Length, sorok.Distinct().Count());
+            Assert.True(sorok.Length > 1);
         }
 
         [Fact]
@@ -295,9 +311,9 @@ namespace WStation.Tests
             if (Environment.GetEnvironmentVariable("WSTATION_HOSSZU_TESZT") != "1") return;
             using var m = new Mappa();
             m.Ini();
-            using var mutex = new Mutex(true, Letolto.MutexNev(m.Ut));
+            using var zar = Letolto.Zar(m);
             var (kod, ki) = Letolto.Fut(m.Ut, "ok", idokorlatPerc: 20);
-            mutex.ReleaseMutex();
+            zar.Dispose();
             Assert.True(kod == 4, ki);
             Assert.Contains("A másik letöltés 15 perc alatt sem fejeződött be", ki);
         }
@@ -388,12 +404,11 @@ namespace WStation.Tests
             return (p.ExitCode, ki.Result + hiba.Result);
         }
 
-        /// <summary>A letöltő mutexének neve (Letolto.cs: „WuPwsLetolto_” + FNV-1a a kisbetűs teljes útvonalra).</summary>
-        public static string MutexNev(string mappa)
+        /// <summary>A munkaterület-zár kizárólagos megnyitása – ahogy egy másik letöltő tartaná (WorkspaceLock).</summary>
+        public static FileStream Zar(Mappa m)
         {
-            uint h = 2166136261;
-            foreach (char c in Path.GetFullPath(mappa).ToLowerInvariant()) { h ^= c; h *= 16777619; }
-            return "WuPwsLetolto_" + h.ToString("x8");
+            Directory.CreateDirectory(m.Fajl("appdata_letöltő"));
+            return new FileStream(m.Fajl("appdata_letöltő", ".zar"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         }
 
         /// <summary>A pillanatnyi állapot „letoltve” oszlopa a letöltés ideje – az összevetésből kimarad.</summary>

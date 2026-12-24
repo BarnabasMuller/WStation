@@ -50,7 +50,7 @@ namespace WStation.Core
                     Guard.CreateDirectory(AppState.L.App);
                     string tmp = FilePath + ".tmp";
                     Guard.WriteAllText(tmp, Json.Serialize(list), new UTF8Encoding(false));
-                    if (File.Exists(FilePath)) Guard.Replace(tmp, FilePath, null); else Guard.Move(tmp, FilePath);
+                    Guard.ReplaceRetry(tmp, FilePath);
                 }
                 catch (Exception ex) { AppState.Log("A változásnapló nem írható: " + ex.Message); }
             }
@@ -173,8 +173,9 @@ namespace WStation.Core
                     for (int b = 0; b < counts.Length; b++) w.Obj().P("code", Flag.Codes[b]).P("text", Flag.Texts[b]).P("count", counts[b]).End();
                     return w.EndArr().End().ToString();
                 }
+                bool changed = Guard.Locked(ini, () => {   // 3.3: olvasás és írás egy zár alatt, mint a beallitasok.ini-nél
                 var lines = File.Exists(ini) ? File.ReadAllLines(ini, Encoding.UTF8).ToList() : new List<string>();
-                bool changed = false;
+                bool any = false;
                 foreach (var kv in set)
                 {
                     string old; cur.TryGetValue(kv.Key, out old);
@@ -183,13 +184,12 @@ namespace WStation.Core
                     string line = Guard.IniLine(kv.Key, kv.Value);
                     if (idx >= 0) lines[idx] = line; else lines.Add(line);
                     ChangeLog.Add("Küszöbök (megjelenito.ini)", kv.Key, old, kv.Value, new Dictionary<string, object> { { "type", "ini" }, { "key", kv.Key }, { "value", old } });
-                    changed = true;
+                    any = true;
                 }
-                if (changed)
-                {
-                    Guard.WriteAllLinesAtomic(ini, lines, new UTF8Encoding(true));
-                    AppState.ReloadAsync();   // a jelölések és a statisztikák újraszámolása
-                }
+                if (any) Guard.WriteAllLinesAtomic(ini, lines, new UTF8Encoding(true));
+                return any;
+                });
+                if (changed) AppState.ReloadAsync();   // a jelölések és a statisztikák újraszámolása
                 cur = Settings.ReadIni(ini);
             }
             var defs = Settings.Defaults();

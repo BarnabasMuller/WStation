@@ -2249,6 +2249,7 @@
   "Válassz egy üres mappát, vagy egy WStation nevű almappát": "Choose an empty folder, or a subfolder named WStation",
   "Válassz egy üres mappát": "Choose an empty folder",
   "egy nem WStation-fájl megmaradt": "a file not belonging to WStation was kept",
+  "A fájlt épp egy másik WStation-program írja. Próbáld újra pár másodperc múlva": "Another WStation program is writing the file right now. Try again in a few seconds",
   "Épp fut egy letöltés. Várd meg a végét, majd próbáld újra": "A download is running. Wait for it to finish, then try again",
   "A mentésben túl nagy fájl van – ez nem egy WStation-mentés": "The backup contains a file that is too large – this is not a WStation backup",
   "A visszaállítás nem sikerült, a mostani állapot megmaradt": "The restore failed; the current state was kept",
