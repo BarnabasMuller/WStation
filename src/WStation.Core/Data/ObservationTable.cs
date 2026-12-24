@@ -146,13 +146,22 @@ namespace WStation.Core
             finally { if (!ok) c.Dispose(); }
         }
 
+        /// <summary>A megtartandó források sorainak száma.</summary>
+        public int CountOf(Func<int, bool> keep)
+        {
+            var k = Enumerable.Range(0, Manifest.Count).Select(keep).ToArray();
+            int n = 0;
+            foreach (var s in src) if (k[s]) n++;
+            return n;
+        }
+
         /// <summary>A sorok áttöltése egy üres táblába; <paramref name="newSource"/>: régi forrásindex → új, −1: ennek a fájlnak a sorai nem kellenek.</summary>
         public void ReadInto(ObservationTable t, Func<int, int> newSource)
         {
             var map = Enumerable.Range(0, Manifest.Count).Select(newSource).ToArray();
             int n = 0;
             foreach (var s in src) if (map[s] >= 0) n++;
-            t.Reserve(n); t.N = n;
+            t.Reserve(n); t.N = n;   // (a hívó már nagyobbat is foglalhatott)
             int k = 0;
             for (int i = 0; i < N; i++) if (map[src[i]] >= 0) { t.T[k] = T[i]; t.Src[k] = (short)map[src[i]]; t.St[k] = -1; k++; }
             fs.Position = body;
@@ -229,6 +238,22 @@ namespace WStation.Core
                     else Fast(line);
                 }
             }
+        }
+
+        /// <summary>A sorvégek száma a megadott szakaszon: ennyi sornak foglalunk helyet előre, hogy a betöltés közben ne kelljen az oszlopokat másolni.</summary>
+        public static int CountLines(string path, long from, long to)
+        {
+            try
+            {
+                using (var fs = OpenShared(path))
+                {
+                    var buf = new byte[1 << 16]; int count = 0, n;
+                    fs.Position = from;
+                    while (from < to && (n = fs.Read(buf, 0, (int)Math.Min(buf.Length, to - from))) > 0) { count += buf.AsSpan(0, n).Count((byte)10); from += n; }
+                    return count;
+                }
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { return 0; }   // csak becslés; a hibát az olvasás jelzi
         }
 
         static FileStream OpenShared(string path)

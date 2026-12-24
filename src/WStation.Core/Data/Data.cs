@@ -326,9 +326,11 @@ namespace WStation.Core
             bool incremental = cache != null && cache.Manifest.All(c => now(c) >= 0);
             if (incremental)
             {
+                table.Reserve(cache.CountOf(i => same(cache.Manifest[i]) >= 0) + NewLines(dir, manifest.Where((m, i) => cache.Manifest.All(c => same(c) != i)), m => 0));
                 cache.ReadInto(table, i => same(cache.Manifest[i]));
                 foreach (var c in cache.Manifest) if (same(c) >= 0) kept.Add(same(c));
             }
+            else table.Reserve(NewLines(dir, manifest, m => 0));
             ds.NewRows = cachedUniq;
             ds.FromCache = incremental && kept.Count == manifest.Count;
             string station = cache != null ? cache.Station : "";
@@ -360,6 +362,12 @@ namespace WStation.Core
             if (incremental && double.IsNaN(ds.Lat)) { ds.Lat = cache.Lat; ds.Lon = cache.Lon; }
             ds.Station = station ?? "";
             return table;
+        }
+
+        // a beolvasandó sorok száma: a fejléc nélkül, ha az elejétől olvassuk
+        static int NewLines(string dir, IEnumerable<ObservationCache.Source> files, Func<ObservationCache.Source, long> start)
+        {
+            return files.Sum(m => Math.Max(0, ObservationCsv.CountLines(Path.Combine(dir, m.Name), start(m), m.Length) - (start(m) > 0 ? 0 : 1)));
         }
 
         static int Unique(long[] t)
