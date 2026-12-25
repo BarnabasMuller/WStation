@@ -60,6 +60,22 @@ namespace WStation.Tests
         }
 
         [Fact]
+        public void Felbeszakadt_telepites_utan_az_utemezes_nem_marad_kikapcsolva()
+        {
+            string jel = Path.Combine(Directory.CreateDirectory(TesztKornyezet.UjMappa("szunet")).FullName, "utemezes_szunetel.txt");
+            bool be = true, hibas = false;
+            bool Kapcsol(bool szunet) { if (hibas) return false; if (szunet && !be) return false; be = !szunet; return true; }
+            SchedulePause Uj() => new(jel, Kapcsol, _ => { });
+
+            var p = Uj(); p.Begin(); Assert.False(be); Assert.True(p.End()); Assert.True(be); Assert.False(File.Exists(jel));
+            Uj().Begin(); Assert.False(be);                                   // itt meghal a telepítő
+            p = Uj(); p.Begin(); Assert.True(p.End()); Assert.True(be); Assert.False(File.Exists(jel));
+            be = false; p = Uj(); p.Begin(); Assert.True(p.End()); Assert.False(be); Assert.False(File.Exists(jel));   // a felhasználó kapcsolta ki: marad
+            be = true; p = Uj(); p.Begin(); hibas = true; Assert.False(p.End()); Assert.True(File.Exists(jel));
+            hibas = false; p = Uj(); p.Begin(); Assert.True(p.End()); Assert.True(be);
+        }
+
+        [Fact]
         public void A_visszaallitas_nem_torli_a_kivalasztott_mentest()
         {
             var ws = Ws();

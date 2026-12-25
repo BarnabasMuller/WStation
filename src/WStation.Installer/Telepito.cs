@@ -412,7 +412,10 @@ namespace Telepito
                     throw;
                 }
                 progress("A programfájlok cseréje...", 62);
-                bool paused = !NoScheduler && Utemezes.Pause(true);   // közben ne induljon el az ütemezett Letöltő
+                // közben ne induljon el az ütemezett Letöltő
+                var pause = new SchedulePause(Path.Combine(dlApp, "utemezes_szunetel.txt"), Utemezes.Pause, System.Threading.Thread.Sleep);
+                bool resumed = true;
+                if (!NoScheduler) { Guard.CreateDirectory(dlApp); pause.Begin(); }
                 var done = new List<string[]>();
                 string appKept = null;    // ahová a meglévő app mappa félrekerült (a mienk: a végén törlődik; idegen: megmarad)
                 bool appOwned = true, appSwapped = false;
@@ -463,7 +466,11 @@ namespace Telepito
                     try { if (Directory.Exists(appNew)) Guard.DeleteDirectory(appNew, true); } catch { }
                     throw;
                 }
-                finally { if (paused) Utemezes.Pause(false); }
+                finally
+                {
+                    resumed = pause.End();
+                    if (!resumed) r.Log.Add("Az automatikus letöltés kikapcsolva maradt, mert a visszakapcsolása nem sikerült. Kapcsold be a Megjelenítő beállításai között.");
+                }
                 foreach (var x in done)
                 {
                     if (x[1] == null) continue;
@@ -570,6 +577,7 @@ namespace Telepito
                     else msg = "Automatikus letöltés: kikapcsolva.";
                 }
                 catch (Exception ex) { msg = "Az ütemezés nem sikerült: " + ex.Message; }
+                if (!resumed && scheduleMinutes < 0) msg = "Az automatikus letöltés kikapcsolva maradt, mert a visszakapcsolása nem sikerült. Kapcsold be a Megjelenítő beállításai között.";
                 r.ScheduleMessage = msg;
 
                 Guard.WriteAllText(Path.Combine(viewApp, "verzio.txt"), VersionText(Me) + "\r\n" + DateTime.Now.ToString("yyyy-MM-dd HH:mm") + "\r\n", Encoding.UTF8);
