@@ -107,6 +107,9 @@ namespace WStation.Core
 
             Get ("sys/notifications",       Nezo,  None, NotificationCenter.ListJson),
             Post("sys/notifications/read",  Nezo,  None, NotificationCenter.MarkSeen, 1 * KB),
+            Get ("sys/notify/targets",      Admin, RouteFlags.ServerOnly, c => Targets(c).ToJson()),
+            Post("sys/notify/targets",      Admin, Audit | Sudo | RouteFlags.Encrypted | RouteFlags.ServerOnly, c => Targets(c).Set(c.Body), 16 * KB),
+            Post("sys/notify/test",         Admin, Audit | Slow | RouteFlags.ServerOnly, c => Targets(c).Test(c.Body, UiSettings.Lang(c.Role)), 1 * KB),
             Get ("sys/audit",               Admin, RouteFlags.ServerOnly, c => c.Audit == null ? "{\"items\":[]}" : c.Audit.ListJson()),
             Post("sys/clienterror",         Nezo,  None, c => c.Registry.ClientErrors.Handle(c), 16 * KB),
 
@@ -168,6 +171,8 @@ namespace WStation.Core
             Post("ws/drought/preset-delete", Admin, Data | Audit, c => { DroughtStore.DeletePreset(c.Query["kind"] ?? "", c.Query["name"] ?? ""); return Api.DroughtJson(c.Data); }),
             Get ("ws/presets",              Nezo,  Data, c => DroughtStore.Serialize(DroughtStore.Presets())),
         };
+
+        static NotifyTargets Targets(ApiCall c) { if (c.Registry.Notify == null) throw new ApiError(404, "ismeretlen"); return c.Registry.Notify; }
 
         static readonly Dictionary<string, Route[]> ByName = All.GroupBy(r => r.Name, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.ToArray(), StringComparer.Ordinal);
 

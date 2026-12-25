@@ -427,7 +427,7 @@ namespace WStation.Core.Download
             }
 
             if (obs.Added > 0 || obs.Updated > 0) stn.LastSuccessUtc = Clock.UtcNow;
-            if (!cancelled) try { new DlAlerts(Log, Cfg, opt.Notify).Check(obs, sid, appDir); }
+            if (!cancelled) try { new DlAlerts(Log, Cfg, opt.Notify).Check(obs, sid, appDir, error == null && netErrors == 0 && result != "limit"); }
             catch (Exception ex) { Log.Warn("A riasztások ellenőrzése nem sikerült: " + ex.Message); }
             if (!cancelled) try { BackupService.Create(wsLock, Log, appDir, dir, Cfg.BackupDays, Cfg.BackupKeep, false); }
             catch (Exception ex) { Log.Warn("A biztonsági mentés nem sikerült: " + ex.Message); }

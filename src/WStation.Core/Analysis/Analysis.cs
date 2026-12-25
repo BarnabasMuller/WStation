@@ -649,6 +649,7 @@ namespace WStation.Core
             new[] { "RiasztasSzel", "true" }, new[] { "LokesHatar", "60" },
             new[] { "RiasztasEso", "true" }, new[] { "EsoIntenzitas", "30" },
             new[] { "RiasztasHoseg", "true" }, new[] { "HosegHatar", "33" },
+            new[] { "RiasztasNincsAdat", "false" }, new[] { "NincsAdatOra", "3" },
             new[] { "RiasztasIsmetlesOra", "6" }, new[] { "CsendesTol", "22" }, new[] { "CsendesIg", "7" }
         };
 
@@ -709,6 +710,7 @@ namespace WStation.Core
                 case "LokesHatar": lo = 10; hi = 200; break;
                 case "EsoIntenzitas": lo = 1; hi = 300; break;
                 case "HosegHatar": lo = 20; hi = 45; break;
+                case "NincsAdatOra": lo = 2; hi = 168; whole = true; break;
                 case "RiasztasIsmetlesOra": lo = 1; hi = 168; whole = true; break;
                 case "CsendesTol": case "CsendesIg": lo = 0; hi = 24; whole = true; break;
                 default: return "Ismeretlen beállítás: " + key;

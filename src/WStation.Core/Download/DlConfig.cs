@@ -35,9 +35,9 @@ namespace WStation.Core.Download
         public string ApiBaseUrl = "https://api.weather.com";
         public int BackupDays = 7;
         public int BackupKeep = 8;
-        public bool AlFrost = true, AlPres = true, AlWind = true, AlRain = true, AlHeat = true;
+        public bool AlFrost = true, AlPres = true, AlWind = true, AlRain = true, AlHeat = true, AlNoData = false;
         public double FrostT = 1, PresDrop = 4, GustT = 60, RainT = 30, HeatT = 33;
-        public int AlRepeat = 6, QuietFrom = 22, QuietTo = 7;
+        public int AlRepeat = 6, NoDataH = 3, QuietFrom = 22, QuietTo = 7;
 
         const string Template =
 @"# =====================================================================
@@ -180,6 +180,7 @@ MetarKod=LHBP
             AlFrost = Bool(d, "RiasztasFagy", true); AlPres = Bool(d, "RiasztasNyomas", true); AlWind = Bool(d, "RiasztasSzel", true);
             AlRain = Bool(d, "RiasztasEso", true); AlHeat = Bool(d, "RiasztasHoseg", true);
             FrostT = Dbl(d, "FagyHatar", 1); PresDrop = Dbl(d, "NyomasEses3h", 4); GustT = Dbl(d, "LokesHatar", 60); RainT = Dbl(d, "EsoIntenzitas", 30); HeatT = Dbl(d, "HosegHatar", 33);
+            AlNoData = Bool(d, "RiasztasNincsAdat", false); NoDataH = Int(d, "NincsAdatOra", 3, 2, 168);   // 5.5; a beállításfájl sablonjában nincs benne
             AlRepeat = Int(d, "RiasztasIsmetlesOra", 6, 1, 168); QuietFrom = Int(d, "CsendesTol", 22, 0, 24); QuietTo = Int(d, "CsendesIg", 7, 0, 24);
             // legfeljebb 52 mentés (heti mentésnél egy év); egy korábban nagyobbra állított érték 52-re csökken (2.2.7.2)
             BackupKeep = Math.Min(52, Int(d, "MentesekSzama", 8, 1, 1000));
