@@ -19,6 +19,7 @@ namespace WStation.Tests
         }
         static string Ir(WorkspaceContext ws, string nev, string t) { string p = Path.Combine(ws.L.App, nev); File.WriteAllText(p, t); return p; }
         static FileStream Fog(string p) => new(p, FileMode.Open, FileAccess.Read, FileShare.None);
+        const string Kalib = "{\"enabled\":true,\"mode\":\"global\",\"factor\":0,\"rows\":[{\"from\":\"2026-05-01\",\"to\":\"2026-05-02\",\"manual\":12.5,\"note\":\"\"}]}";
         const string Egy = "[{\"date\":\"2026-05-01\",\"text\":\"metszés\"}]";
 
         [Fact]
@@ -40,6 +41,10 @@ namespace WStation.Tests
                 using (Fog(v)) ChangeLog.Add("a", "k2", "1", "2", null!);
                 ChangeLog.Add("a", "k3", "1", "2", null!);
                 Assert.Contains("\"k\"", File.ReadAllText(v));
+
+                string kal = Ir(ws, "kalibracio.json", Kalib), uj = "{\"enabled\":true,\"mode\":\"global\",\"factor\":1.2,\"rows\":[]}";
+                using (Fog(kal)) Assert.Throws<IOException>(() => Calib.Handle("POST", uj, out st));
+                Assert.Equal(Kalib, File.ReadAllText(kal)); Assert.Equal(12.5, Assert.Single(Calib.Load().rows).manual);
             }
         }
 
@@ -55,6 +60,7 @@ namespace WStation.Tests
                 string hibas = "[{\"date\":\"2026-05-01\"},{\"date\":\"tegnap\",\"text\":\"kézzel írt\"}]";
                 Ir(ws, "naplo.json", hibas); Assert.DoesNotContain("tegnap", JsonStore.Handle("naplo", "GET", null!, out st)); Assert.Contains(hibas, Masolat("naplo_serult*.json"));
                 Ir(ws, "felulet.json", "{x"); Assert.Equal("{}", UiSettings.Handle("GET", null!, Role.Admin, out st)); Assert.Equal(new[] { "{x" }, Masolat("felulet_serult*.json"));
+                Ir(ws, "kalibracio.json", "{y"); for (int i = 0; i < 2; i++) Assert.Empty(Calib.Load().rows); Assert.Equal(new[] { "{y" }, Masolat("kalibracio_serult*.json"));
                 Ir(ws, "valtozasnaplo.json", "[x"); ChangeLog.Add("a", "k", "1", "2", null!); Assert.Equal(new[] { "[x" }, Masolat("valtozasnaplo_serult*.json"));
             }
         }
@@ -85,6 +91,20 @@ namespace WStation.Tests
             be = false; p = Uj(); p.Begin(); Assert.True(p.End()); Assert.False(be); Assert.False(File.Exists(jel));   // a felhasználó kapcsolta ki: marad
             be = true; p = Uj(); p.Begin(); hibas = true; Assert.False(p.End()); Assert.True(File.Exists(jel));
             hibas = false; p = Uj(); p.Begin(); Assert.True(p.End()); Assert.True(be);
+        }
+
+        [Fact]
+        public void Foglalt_beallitasfajlnal_nem_a_mentesbeli_kulcs_marad()
+        {
+            var ws = Ws();
+            string Ini(string kulcs) => "ApiKey=" + kulcs + "\r\nStationId=ITESZT1\r\n";
+            File.WriteAllText(ws.L.DlIni, Ini("MOSTANI"));
+            string mentes = Path.Combine(ws.L.DlApp, "mentesbol.ini"); File.WriteAllText(mentes, Ini("REGI"));
+            using (Fog(ws.L.DlIni)) Assert.Throws<IOException>(() => BackupService.KeepSecrets(mentes, ws.L.DlIni));
+            Assert.Equal(Ini("REGI"), File.ReadAllText(mentes));
+            BackupService.KeepSecrets(mentes, ws.L.DlIni); Assert.Equal("MOSTANI", Settings.ReadIni(mentes)["ApiKey"]);
+            File.Delete(ws.L.DlIni); File.WriteAllText(mentes, Ini("REGI"));
+            BackupService.KeepSecrets(mentes, ws.L.DlIni); Assert.Equal("REGI", Settings.ReadIni(mentes)["ApiKey"]);   // nincs mostani: a mentésbeli marad
         }
 
         [Fact]

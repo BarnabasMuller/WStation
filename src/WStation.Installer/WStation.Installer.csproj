@@ -25,6 +25,7 @@
     <!-- NET48: forrásként befordítva (a tetejükön megjegyzés jelzi). Így az ütemezés, a fájlőr és a nyelvkezelés egy helyen él. -->
     <Compile Include="..\WStation.Core\Common\Guard.cs" Link="Kozos\Guard.cs" />
     <Compile Include="..\WStation.Core\Common\Lang.cs" Link="Kozos\Lang.cs" />
+    <Compile Include="..\WStation.Core\Common\StoreFile.cs" Link="Kozos\StoreFile.cs" />
     <Compile Include="..\WStation.Core\Common\ScheduleSpec.cs" Link="Kozos\ScheduleSpec.cs" />
     <Compile Include="..\WStation.Desktop\TaskSchedulerWin.cs" Link="Kozos\TaskSchedulerWin.cs" />
   </ItemGroup>
