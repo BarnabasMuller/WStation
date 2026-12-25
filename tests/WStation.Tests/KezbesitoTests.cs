@@ -128,7 +128,7 @@ namespace WStation.Tests
             }
         });
         static SmtpChannel Level(int kapu, bool elfogad = true) => new(new SmtpChannel.Config { Host = "localhost", Port = kapu, User = "en", Password = "Jelsz-9", From = "wstation@pelda.hu", To = "te@pelda.hu" }, Sajat)
-            { TestCertificate = elfogad ? (_, _, _, _) => true : null };
+            { Limit = TimeSpan.FromMinutes(3), TestCertificate = elfogad ? (_, _, _, _) => true : null };
 
         [Fact]
         public void Email_csak_titkositva_megy_el()

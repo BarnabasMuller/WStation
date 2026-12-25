@@ -24,16 +24,22 @@ namespace WStation.Tests
             ws.L.Ensure();
             return ws;
         }
-        static void Var(Func<bool> mi, string uzenet)
+        static string Naplo(WorkspaceContext ws)
         {
-            var sw = Stopwatch.StartNew();
-            while (!mi()) { Assert.True(sw.Elapsed < TimeSpan.FromSeconds(30), uzenet); Thread.Sleep(10); }
+            string f = System.IO.Path.Combine(ws.L.DlApp, "lekerdezes_naplo.log");
+            return System.IO.File.Exists(f) ? string.Join("\n", System.IO.File.ReadAllLines(f).TakeLast(12)) : "(nincs napló)";
+        }
+        static void Var(Func<bool> mi, string uzenet) => Var(mi, () => uzenet);
+        static void Var(Func<bool> mi, Func<string> uzenet)
+        {
+            var sw = Stopwatch.StartNew();   // beragadás ellen, nem sebességmérés: terhelt gépen egy fájlművelet is másodpercekig tarthat
+            while (!mi()) { if (sw.Elapsed > TimeSpan.FromMinutes(3)) Assert.Fail(uzenet()); Thread.Sleep(10); }
         }
         static void Frissit(WorkspaceContext ws)
         {
             using (Ctx.Enter(ws)) AppState.RefreshAsync(true);
             Assert.Equal("downloading", ws.Status == "downloading" || ws.DownloadSerial > 0 ? "downloading" : ws.Status);
-            Var(() => ws.DownloadSerial > 0 && Volatile.Read(ref ws.busy) == 0, "nem fejeződött be");
+            Var(() => ws.DownloadSerial > 0 && Volatile.Read(ref ws.busy) == 0, () => "nem fejeződött be: " + ws.Status + " | " + ws.Progress + " | " + ws.DownloadSerial + " | " + ws.DownloadMessage + "\n" + Naplo(ws));
         }
 
         [Fact]

@@ -136,7 +136,7 @@ namespace WStation.Core
             err = null;
             var res = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             Dictionary<string, object> d;
-            try { d = (Dictionary<string, object>)Json.DeserializeObject(body ?? "{}"); }
+            try { d = (Dictionary<string, object>)Json.DeserializeObject(body ?? "{}") ?? throw new FormatException("üres kérés"); }
             catch { err = "érvénytelen kérés"; return null; }
             foreach (var kv in d)
             {
@@ -245,7 +245,7 @@ namespace WStation.Core
             if (method == "POST")
             {
                 Dictionary<string, object> d;
-                try { d = (Dictionary<string, object>)Json.DeserializeObject(body ?? "{}"); }
+                try { d = (Dictionary<string, object>)Json.DeserializeObject(body ?? "{}") ?? throw new FormatException("üres kérés"); }
                 catch { status = 400; return "{\"error\":\"érvénytelen kérés\"}"; }
                 if (!File.Exists(ini)) { status = 400; return "{\"error\":\"Még nincs beallitasok.ini – előbb indítsd el egyszer a Letöltőt.\"}"; }
                 // olvasás és írás egy zár alatt: közben az ütemezett Letöltő nem írhat bele (15.3)

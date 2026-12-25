@@ -116,6 +116,8 @@ namespace WStation.Core
         /// <summary>Csak teszthez: a kiszolgáló tanúsítványának elfogadása.</summary>
         internal RemoteCertificateValidationCallback TestCertificate;
         public SmtpChannel(Config cfg, OutboundPolicy policy) { this.cfg = cfg; this.policy = policy; }
+        /// <summary>Egy levél elküldésének teljes időkorlátja.</summary>
+        internal TimeSpan Limit = TimeSpan.FromSeconds(30);
         public string Id { get { return "smtp"; } }
 
         /// <summary>Egyszerű e-mail-cím; ami az SMTP-parancsot vagy a fejlécet elronthatná, az nem az.</summary>
@@ -130,7 +132,7 @@ namespace WStation.Core
         {
             using (var limit = CancellationTokenSource.CreateLinkedTokenSource(ct))
             {
-                limit.CancelAfter(TimeSpan.FromSeconds(30));
+                limit.CancelAfter(Limit);
                 try { SendCore(title, text, limit.Token); }
                 catch (AuthenticationException) { throw new IOException("A kiszolgáló tanúsítványa nem megbízható."); }
                 catch (System.Net.Sockets.SocketException) { throw new IOException("A kiszolgáló nem érhető el."); }

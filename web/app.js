@@ -321,6 +321,9 @@ function sanitizeUi() {
   arr.forEach(k => { if (k in UI && !Array.isArray(UI[k])) delete UI[k]; });
   str.forEach(k => { if (k in UI && (typeof UI[k] !== 'string' || UI[k].length > 80)) delete UI[k]; });
   numk.forEach(k => { if (k in UI && (typeof UI[k] !== 'number' || !isFinite(UI[k]))) delete UI[k]; });
+  if (UI.tab && !/^[a-z]+$/.test(UI.tab)) delete UI.tab;   // a fülnév kiválasztóba kerül: egy idézőjel az egész indulást megakasztaná
+  if (UI.lastOpen < 0 || UI.lastOpen > 8e15) delete UI.lastOpen;   // ezen túl nincs érvényes dátum
+  if (UI.stat && UI.stat.ranges) { if (Array.isArray(UI.stat.ranges)) UI.stat.ranges = UI.stat.ranges.filter(r => r && typeof r === 'object'); else delete UI.stat.ranges; }
   if (UI.lang && !/^[a-z]{2,3}(-[A-Za-z]{2})?$/.test(UI.lang)) delete UI.lang;
   if (UI.formulas) UI.formulas = UI.formulas.filter(f => f && typeof f === 'object' && typeof f.expr === 'string' && typeof f.name === 'string');
 }
@@ -1088,7 +1091,7 @@ function setUi(ui) {
 function enterView(tab) {
   if (typeof markOpen === 'function') markOpen();
   syncWindUnitButtons(); syncUnitButtons(); wsMarks(); applyCaps();   // a váltás a kiinduló állapotot állítja vissza
-  showTab(tab, false);
+  try { showTab(tab, false); } catch (e) { showError(e, 'enterView'); }   // egy fül hibája miatt ne maradjon el az adatok betöltése
   start();
   loadSchedule();
 }

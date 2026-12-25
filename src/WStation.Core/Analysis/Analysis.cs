@@ -661,7 +661,7 @@ namespace WStation.Core
             if (method == "POST")
             {
                 Dictionary<string, object> d;
-                try { d = (Dictionary<string, object>)Json.DeserializeObject(body ?? "{}"); }
+                try { d = (Dictionary<string, object>)Json.DeserializeObject(body ?? "{}") ?? throw new FormatException("üres kérés"); }
                 catch { status = 400; return "{\"error\":\"érvénytelen kérés\"}"; }
                 if (!File.Exists(ini)) { status = 400; return "{\"error\":\"Még nincs beallitasok.ini – előbb indítsd el egyszer a Letöltőt.\"}"; }
                 // előbb minden érték ellenőrzése (típus és tartomány, 2.2.7.1), csak utána írás
