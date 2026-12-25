@@ -51,7 +51,8 @@ namespace WStation.Core.Download
             return code;
         }
 
-        static bool Configured(Layout l)
+        /// <summary>Be van-e állítva a letöltés (kulcs és állomás).</summary>
+        internal static bool Configured(Layout l)
         {
             if (!File.Exists(l.DlIni)) return false;
             try

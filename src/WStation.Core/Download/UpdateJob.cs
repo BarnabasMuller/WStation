@@ -54,7 +54,8 @@ namespace WStation.Core.Download
             }
         }
 
-        static string Text(int code)
+        /// <summary>A kilépési kód a felhasználónak.</summary>
+        internal static string Text(int code)
         {
             switch (code)
             {
