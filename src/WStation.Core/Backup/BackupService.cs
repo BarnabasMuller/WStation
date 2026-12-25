@@ -217,7 +217,8 @@ namespace WStation.Core
                     int days, keep;
                     Config(AppState.L.DlIni, out days, out keep);
                     Guard.CreateDirectory(AppState.L.Data);
-                    Create(wsLock, new DlLog(Path.Combine(AppState.L.DlApp, "lekerdezes_naplo.log"), null), AppState.L.DlApp, AppState.L.Data, days, keep, true);
+                    // régi mentést ilyenkor nem töröl: a legrégebbi épp az lehet, amelyikből visszaállítunk (a következő rendes mentés forgat)
+                    Create(wsLock, new DlLog(Path.Combine(AppState.L.DlApp, "lekerdezes_naplo.log"), null), AppState.L.DlApp, AppState.L.Data, days, int.MaxValue, true);
                     // 1. kibontás ideiglenes fájlokba (a mostani fájlokhoz még nem nyúlunk)
                     long total = 0;
                     foreach (var x in items)

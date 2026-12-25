@@ -63,7 +63,7 @@ namespace WStation.Desktop
 
         public void OpenFolder(string path)
         {
-            Process.Start(new ProcessStartInfo("explorer.exe", "\"" + path + "\"") { UseShellExecute = true });
+            Process.Start(new ProcessStartInfo(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "\"" + path + "\"") { UseShellExecute = true });
         }
 
         public void StartInstaller(string exe, string arguments, string workingDirectory)

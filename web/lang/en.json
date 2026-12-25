@@ -1749,6 +1749,7 @@
   "Add meg az e-mail-fiók jelszavát": "Enter the e-mail account's password",
   "Az utolsó mérés kora": "Age of the last reading",
   "vagy tovább": "or longer",
+  "Az automatikus letöltés kikapcsolva maradt, mert a visszakapcsolása nem sikerült. Kapcsold be a Megjelenítő beállításai között": "Automatic download is still turned off because it could not be turned back on. Turn it on in the Viewer settings",
   "Elértem a napi hívási limitet": "Reached the daily call limit",
   "elmentve a beállításfájlba": "saved in the settings file",
   "Előzmény": "History",

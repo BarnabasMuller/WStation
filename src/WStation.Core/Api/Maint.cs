@@ -19,15 +19,12 @@ namespace WStation.Core
 
         static List<Dictionary<string, object>> Read()
         {
-            try
-            {
-                if (File.Exists(FilePath))
-                {
-                    var arr = Json.DeserializeObject(File.ReadAllText(FilePath, Encoding.UTF8)) as object[];
-                    if (arr != null) return arr.OfType<Dictionary<string, object>>().ToList();
-                }
-            }
-            catch { }
+            string t = StoreFile.Read(FilePath);   // ha most nem olvasható, kivétel: az új bejegyzés ne írja felül a régieket
+            if (t == null) return new List<Dictionary<string, object>>();
+            object[] arr = null;
+            try { arr = Json.DeserializeObject(t) as object[]; } catch (Exception) { }
+            if (arr != null) return arr.OfType<Dictionary<string, object>>().ToList();
+            StoreFile.KeepCopy(FilePath);
             return new List<Dictionary<string, object>>();
         }
 

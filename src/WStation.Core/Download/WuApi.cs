@@ -86,8 +86,9 @@ namespace WStation.Core.Download
             {
                 if (lastCall != DateTime.MinValue)
                 {
-                    int wait = Cfg.CallDelayMs - (int)(Clock.UtcNow - lastCall).TotalMilliseconds;
-                    if (wait > 0) Pause(wait);
+                    // legfeljebb egy szünetnyi: ha közben visszaállították az órát, ne várjon órákig
+                    double wait = Math.Min(Cfg.CallDelayMs, Cfg.CallDelayMs - (Clock.UtcNow - lastCall).TotalMilliseconds);
+                    if (wait >= 1) Pause((int)wait);
                 }
                 lastCall = Clock.UtcNow;
 

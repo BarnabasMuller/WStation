@@ -327,14 +327,15 @@ function sanitizeUi() {
 let uiTimer = 0;
 // késleltetett mentés (300 ms); az időzítő a saját munkaterületéé – váltás előtt a flushUi() azonnal kiküldi
 function saveUi() { clearTimeout(uiTimer); uiTimer = wsTimer(sendUi, 300); }
-function sendUi() { uiTimer = 0; return post('/api/ui', UI).then(() => true, e => { toast('A beállítás nem menthető: ' + e.message); return false; }); }
+let uiLost = false;   // a mentett beállítások most nem olvashatók: az alapértékek ne írják felül őket
+function sendUi() { uiTimer = 0; if (uiLost) return Promise.resolve(true); return post('/api/ui', UI).then(() => true, e => { toast('A beállítás nem menthető: ' + e.message); return false; }); }
 // a függő mentés azonnal; true, ha nincs mit menteni vagy sikerült
 async function flushUi() { if (!uiTimer) return true; clearTimeout(uiTimer); return sendUi(); }
 
 let META = null, TODAY = null, BASE = null, DETAIL = null, chart = null;
 let hideSuspect = false, detailToken = 0, currentRange = '7d', span = 7 * D;
 onWsReset(() => {
-  UI = {}; clearTimeout(uiTimer); uiTimer = 0;
+  UI = {}; uiLost = false; clearTimeout(uiTimer); uiTimer = 0;
   META = TODAY = BASE = DETAIL = chart = null;
   hideSuspect = false; currentRange = '7d'; span = 7 * D; detailToken++; baseToken++;
   STATUS = null; SCHED = null; CLOUD_SER = {}; wsLoadWait = null;
@@ -1071,7 +1072,7 @@ async function init() {
   wsSnapshot();             // a felület kiinduló állapota, mielőtt bármi rajzolódna: munkaterület-váltáskor ide áll vissza
   await loadRole();
   await loadWorkspaces();   // a legutóbb választott munkaterület nyílik; ha már nincs meg, az alap
-  let ui; try { ui = await api('/api/ui'); } catch (e) { ui = {}; }
+  let ui; uiLost = false; try { ui = await api('/api/ui'); } catch (e) { ui = {}; uiLost = true; toast(e.message); }
   setUi(ui);
   applyTheme(); applyFont(); applyLang().then(() => { if (lang() !== 'hu' && META) refreshView(); });
   enterView(UI.tab || 'attekintes');

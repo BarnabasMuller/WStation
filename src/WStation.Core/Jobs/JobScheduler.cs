@@ -214,7 +214,8 @@ namespace WStation.Core.Jobs
             if (queues.TryGetValue(it.Spec.Workspace, out q)) { q.Enqueue(it); return; }
             q = queues[it.Spec.Workspace] = new Queue<Item>();
             q.Enqueue(it);
-            ThreadPool.QueueUserWorkItem(_ => Drain(it.Spec.Workspace, q));
+            // saját szál: egy letöltés percekig fut, ne a kiszolgáló közös szálaiból vegye el, és azok teltsége se késleltesse
+            new Thread(() => Drain(it.Spec.Workspace, q)) { IsBackground = true, Name = "feladat" }.Start();
         }
 
         void Drain(string ws, Queue<Item> q)

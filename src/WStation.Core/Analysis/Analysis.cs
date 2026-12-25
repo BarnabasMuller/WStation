@@ -563,26 +563,27 @@ namespace WStation.Core
                     Guard.ReplaceRetry(tmp, path);
                     return "{\"ok\":true}";
                 }
+                string t = StoreFile.Read(path);   // ha most nem olvasható, hibaválasz megy: az üres lista felülírná a naplót
                 try
                 {
-                    if (File.Exists(path))
+                    if (t != null)
                     {
-                        string t = File.ReadAllText(path, Encoding.UTF8);
                         var arr = Json.DeserializeObject(t) as object[];
                         if (arr == null) throw new Exception("nem lista");
                         // betöltéskor is tételenként ellenőrzünk (pl. egy kézzel szerkesztett vagy visszaállított fájl)
                         int dropped;
                         var clean = Clean(name, arr, out dropped);
                         if (dropped == 0) return t;
+                        StoreFile.KeepCopy(path);   // a kihagyott tétel a következő mentéskor a fájlból is eltűnne
                         AppState.Log("A " + name + ".json " + dropped + " hibás tételét kihagytam.");
                         return Json.Serialize(clean);
                     }
                 }
-                catch (Exception ex)
+                catch (Exception ex) when (!(ex is IOException) && !(ex is UnauthorizedAccessException))
                 {
                     // sérült fájl (pl. kézi szerkesztés): a felület üres listával induljon, a régi tartalom egy másolatban megmarad
                     AppState.Log("A " + name + ".json sérült, üres listával indulok: " + ex.Message);
-                    try { string bak = Path.Combine(AppState.L.App, name + "_serult.json"); if (!File.Exists(bak)) Guard.Copy(path, bak); } catch { }
+                    StoreFile.KeepCopy(path);
                 }
                 return "[]";
             }

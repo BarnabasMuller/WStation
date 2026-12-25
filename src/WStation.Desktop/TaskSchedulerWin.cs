@@ -35,9 +35,13 @@ namespace WStation.Desktop
         [System.Runtime.InteropServices.DllImport("kernel32.dll")]
         static extern int GetOEMCP();
 
+        // teljes útvonal: a puszta név előbb a program saját és az aktuális mappájában keresné, így egy odatett (pl. a Letöltések mappába
+        // letöltött) idegen schtasks.exe indulna el
+        internal static readonly string SchTasks = System.IO.Path.Combine(Environment.SystemDirectory, "schtasks.exe");
+
         static int Run(string args, out string output)
         {
-            var psi = new ProcessStartInfo("schtasks.exe", args)
+            var psi = new ProcessStartInfo(SchTasks, args)
             {
                 UseShellExecute = false, CreateNoWindow = true,
                 RedirectStandardOutput = true, RedirectStandardError = true,

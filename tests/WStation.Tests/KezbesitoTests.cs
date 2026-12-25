@@ -31,15 +31,16 @@ namespace WStation.Tests
             public Hamis(Action<Stream, List<string>> kezelo)
             {
                 l.Start();
-                _ = Task.Run(async () =>
+                Szal(() =>
                 {
                     while (true)
                     {
-                        TcpClient c; try { c = await l.AcceptTcpClientAsync(); } catch (Exception) { return; }
-                        _ = Task.Run(() => { using (c) { c.ReceiveTimeout = 20000; try { kezelo(c.GetStream(), Kapott); } catch (Exception) { } } });
+                        TcpClient c; try { c = l.AcceptTcpClient(); } catch (Exception) { return; }
+                        Szal(() => { using (c) { c.ReceiveTimeout = 20000; try { kezelo(c.GetStream(), Kapott); } catch (Exception) { } } });
                     }
                 });
             }
+            static void Szal(Action a) => new Thread(() => a()) { IsBackground = true }.Start();   // ne a közös szálkészletből
             public void Dispose() => l.Stop();
         }
         static string Sor(Stream s) { var b = new List<byte>(); int x; while ((x = s.ReadByte()) >= 0 && x != '\n') b.Add((byte)x); return Encoding.UTF8.GetString(b.ToArray()).TrimEnd('\r'); }

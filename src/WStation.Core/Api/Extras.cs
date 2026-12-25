@@ -33,16 +33,11 @@ namespace WStation.Core
                     Guard.ReplaceRetry(tmp, FilePath);
                     return "{\"ok\":true}";
                 }
-                try
-                {
-                    if (File.Exists(FilePath))
-                    {
-                        string t = File.ReadAllText(FilePath, Encoding.UTF8);
-                        Json.DeserializeObject(t);
-                        return t;
-                    }
-                }
+                string t = StoreFile.Read(FilePath);
+                if (t == null) return "{}";
+                try { Json.DeserializeObject(t); return t; }
                 catch (Exception ex) { AppState.Log("A felulet.json sérült, alapértékekkel indulok: " + ex.Message); }
+                StoreFile.KeepCopy(FilePath);
                 return "{}";
             }
         }

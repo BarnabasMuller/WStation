@@ -1749,6 +1749,7 @@
   "Add meg az e-mail-fiók jelszavát": "Gib das Passwort des E-Mail-Kontos ein",
   "Az utolsó mérés kora": "Alter der letzten Messung",
   "vagy tovább": "oder länger",
+  "Az automatikus letöltés kikapcsolva maradt, mert a visszakapcsolása nem sikerült. Kapcsold be a Megjelenítő beállításai között": "Der automatische Download ist weiterhin ausgeschaltet, weil er nicht wieder eingeschaltet werden konnte. Schalte ihn in den Einstellungen der Anzeige ein",
   "Elértem a napi hívási limitet": "Tägliches Aufruflimit erreicht",
   "elmentve a beállításfájlba": "in der Einstellungsdatei gespeichert",
   "Előzmény": "Verlauf",
