@@ -44,14 +44,15 @@ namespace WStation.Core
             var job = download ? new UpdateJob() : null;
             ws.Update = job;   // a státusz előtt, hogy a „Megszakítás” már az első pillanattól működjön
             Status = download ? "downloading" : "loading";
-            ThreadPool.QueueUserWorkItem(_ =>
+            // saját szál: a letöltés percekig (legfeljebb 30-ig) tart, addig ne vegyen el szálat a felület kéréseitől
+            new Thread(() =>
             {
                 using (Ctx.Enter(ws))
                 {
                     if (job != null) job.Run();
                     DoLoad();
                 }
-            });
+            }) { IsBackground = true, Name = "frissites" }.Start();
         }
 
         public static void ReloadAsync() { RefreshAsync(false); }
@@ -90,7 +91,7 @@ namespace WStation.Core
                     Data = ds;
                     Message = "";
                     Status = "ready";
-                    if (!backupChecked) { backupChecked = true; var ws = Ctx.Current; System.Threading.ThreadPool.QueueUserWorkItem(_ => { using (Ctx.Enter(ws)) Api.BackupIfDue(); }); }
+                    if (!backupChecked) { backupChecked = true; var ws = Ctx.Current; new Thread(() => { using (Ctx.Enter(ws)) Api.BackupIfDue(); }) { IsBackground = true, Name = "mentes" }.Start(); }
                 }
             }
             catch (Exception ex)

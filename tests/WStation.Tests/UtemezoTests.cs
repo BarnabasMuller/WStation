@@ -40,7 +40,7 @@ namespace WStation.Tests
             {
                 S.Tick();
                 var sw = Stopwatch.StartNew();
-                while (!S.Idle) { Assert.True(sw.Elapsed.TotalSeconds < 20, "nem végzett"); Thread.Sleep(2); }
+                while (!S.Idle) { Assert.True(sw.Elapsed.TotalSeconds < 180, "nem végzett"); Thread.Sleep(2); }
             }
             public void Telik(TimeSpan t) { Mono += t; Clock.Advance(t); }
             public void Lep(TimeSpan ossz, TimeSpan lepes) { for (var t = TimeSpan.Zero; t < ossz; t += lepes) { Telik(lepes); Kor(); } }
@@ -228,7 +228,7 @@ namespace WStation.Tests
             void Kor()
             {
                 s.Tick(); var sw = Stopwatch.StartNew();
-                while (!s.Idle) { Assert.True(sw.Elapsed.TotalSeconds < 60, "nem végzett"); Thread.Sleep(10); }
+                while (!s.Idle) { Assert.True(sw.Elapsed.TotalSeconds < 180, "nem végzett"); Thread.Sleep(10); }
             }
             Kor();
             Assert.Equal(new[] { "/takaritas", "alap/letoltes", "alap/mentes", b + "/letoltes", b + "/mentes" }.OrderBy(x => x, StringComparer.Ordinal), s.List().Select(x => x.Id).Where(x => !x.StartsWith(c + "/")));

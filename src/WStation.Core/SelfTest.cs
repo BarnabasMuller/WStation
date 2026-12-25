@@ -34,7 +34,7 @@ namespace WStation.Core
         {
             Line("WStation – önteszt, " + Clock.Now.ToString("yyyy-MM-dd HH:mm:ss", Inv));
             Line("Programmappa: " + src.Base);
-            string tmp = Path.Combine(Path.GetTempPath(), "BudaorsIdojarasTeszt");
+            string tmp = Path.Combine(Path.GetTempPath(), "WStationOnteszt_" + Guid.NewGuid().ToString("N"));   // saját mappa: két egyszerre futó önteszt ne törölje egymásét
             Guard.SetRoot(tmp);   // a teszt csak a saját ideiglenes mappájába írhat
             IDisposable testScope = null;
             try
@@ -52,7 +52,8 @@ namespace WStation.Core
                 testScope = Ctx.Enter(new WorkspaceContext(a, new WorkspaceGuard(tmp), null));
                 a.Ensure(); Directory.CreateDirectory(a.DlApp);
                 foreach (var f in csvs) File.Copy(f, Path.Combine(a.Data, Path.GetFileName(f)));
-                if (File.Exists(srcIni)) File.Copy(srcIni, a.DlIni);
+                if (File.Exists(srcIni))   // a valódi API-kulcs nem kerül az ideiglenes mappába (megszakított önteszt után ott maradna)
+                    File.WriteAllLines(a.DlIni, File.ReadAllLines(srcIni).Select(l => System.Text.RegularExpressions.Regex.Replace(l, @"^([\s;#]*ApiKey\s*=).*", "$1ONTESZT000000000000", System.Text.RegularExpressions.RegexOptions.IgnoreCase)), new System.Text.UTF8Encoding(true));
 
                 var s = Settings.Load(a);
                 var sw = System.Diagnostics.Stopwatch.StartNew();

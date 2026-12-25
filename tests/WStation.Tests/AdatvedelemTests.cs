@@ -59,6 +59,18 @@ namespace WStation.Tests
             }
         }
 
+        [Theory, InlineData(""), InlineData("null"), InlineData("[]"), InlineData("5"), InlineData("{\"a\":")]
+        public void Ures_vagy_hibas_keres_hibauzenetet_kap(string body)
+        {
+            using (Ctx.Enter(Ws()))
+            {
+                int st;
+                AlertSettings.Handle("POST", body, out st); Assert.Equal(400, st);
+                IniEdit.Handle("POST", body, false, out st); Assert.Equal(400, st);
+                DlSettings.Handle("POST", body, out st); Assert.Equal(400, st);
+            }
+        }
+
         [Fact]
         public void Felbeszakadt_telepites_utan_az_utemezes_nem_marad_kikapcsolva()
         {
