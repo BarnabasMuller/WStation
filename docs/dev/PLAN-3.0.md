@@ -1274,9 +1274,20 @@ szövegétől, ez a rész a mérvadó)
 | 5.3 ★ | Tanúsítvány | Saját tanúsítvány készítése és betöltése, ujjlenyomat kiírása, megújítás (10.2). | Böngészőből HTTPS-en elérhető; az ujjlenyomat egyezik a kiírttal. | 10.2 |
 | 5.4 ✅ (2026-12-25, PR #25) | Ütemező | `Core.Jobs` (8.4): feladatok, állapot, pótlás, hibakezelés, óraugrás. | Tesztek léptetett órával: kimaradt futás egyszer pótlódik; hibánál növekvő várakozás; nyári időszámítás-váltás. | 8.4 |
 | 5.5 | Értesítések | `Alerts` a magban, kézbesítők: InApp, Smtp, Ntfy, Webhook, SynologyDsm; kimenő címek ellenőrzése (10.7). | Hamis kiszolgálóval tesztelve; a tiltott cím elutasítva; csendes órák működnek. | 8.5, 10.7 |
-| 5.6 | Titkok és ellenőrzési napló | `titkok.json`, fájljogok, kitakarás a naplóban, `audit.log` (10.5, 10.8). | Teszt: titok nem jelenik meg válaszban, naplóban, mentésben. | 10.5, 10.8 |
+| 5.6 ✅ (2026-12-25, PR #26) | Titkok és ellenőrzési napló | `titkok.json`, fájljogok, kitakarás a naplóban, `audit.log` (10.5, 10.8). | Teszt: titok nem jelenik meg válaszban, naplóban, mentésben. | 10.5, 10.8 |
 | 5.7 | Csomagolás | `release.yml`: linux-arm64, linux-x64, win-x64 csomagok; `packaging/synology` és `packaging/linux` szkriptek; `frissit.sh` visszaállással; leállási sorrend (10.6). | Tiszta Linux-gépen a leírás szerint telepíthető és frissíthető; SIGTERM-re 20 s-on belül kilép. | 10.6, 4.4 |
 | 5.8 | Állapot kártya, munkamenetek kezelése | `/api/sys/status`, a felületen Állapot kártya, élő munkamenetek listája, kijelentkezés mindenhol. | A néző nem lát útvonalat, naplót, munkamenetet. | 12., 10.4 |
+
+*Megjegyzések az S5-höz (2026-12-25)*
+- A NAS-mérés előtt csak a tőle független, a magban lévő csomagok készültek el (5.4, 5.6, 5.5). Az 5.1–5.3, az 5.7 és az 5.8 a mérés után indul.
+- **Bekötés az 5.1-ben:** `reg.Notify = new NotifyTargets(Layout.For(home))`, `new WorkspaceJobs(reg).NewScheduler().Start()`, `new ApiGate(reg, auth, true, new AuditLog(home))`;
+  leálláskor `scheduler.Stop(…)`. A munkamenet-azonosítót a belépés jelentse be a `SecretMask.Register`-rel (lejáratkor `Forget`).
+- **Időzóna:** `InvariantGlobalization` mellett a Windows csak a Windows-nevet ismeri, a Linux csak az IANA-nevet – a `Tz` ezért rendszer szerint választ.
+  A NAS-on ellenőrizni kell, hogy a `/usr/share/zoneinfo` megvan-e.
+- Az ellenőrzési naplóban a munkamenet kivonatának első 6 karaktere van, nem az azonosítóé.
+- Az ntfy-téma és a webhook címe titokként van tárolva (aki ismeri, küldhet és olvashat rajta); az API csak a gépnevet adja vissza.
+- A „nem jön adat” riasztás alapból ki van kapcsolva. A Synology-értesítés (`synodsmnotify`) csak a NAS-on próbálható ki.
+- **Felület még nincs:** kézbesítők beállítása, ütemezés szerver módban, ellenőrzési napló, API-kulcs cseréje. Az 5.8-cal együtt készül.
 
 ### S6 – asztali távoli mód
 | # | Csomag | Tartalom | Elfogadás | Olvasmány |
