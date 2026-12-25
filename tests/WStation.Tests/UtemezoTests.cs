@@ -124,6 +124,22 @@ namespace WStation.Tests
             Assert.Equal(new[] { U(elso), U(masodik) }, mikor);
         }
 
+        /// <summary>Linuxon a Windows-azonosító nem ismert: minden választható időzónának ott is a sajátja legyen, ne a gépé.</summary>
+        [Fact]
+        public void Minden_valaszthato_idozona_mukodik_ezen_a_rendszeren()
+        {
+            Assert.Equal((1, 2), (Bp.GetUtcOffset(U("2026-01-15 12:00")).Hours, Bp.GetUtcOffset(U("2026-07-15 12:00")).Hours));
+            using (Ctx.Enter(new WorkspaceContext(Layout.For(TesztKornyezet.UjMappa("idozona")))))
+                foreach (var z in Tz.Zones)
+                {
+                    // Windowson ebben a beállításban (InvariantGlobalization) csak a Windows-név él, Linuxon csak az IANA
+                    var vart = TimeZoneInfo.FindSystemTimeZoneById(z[OperatingSystem.IsWindows() ? 1 : 0]);
+                    Assert.True(Tz.Set(z[0]), z[0]); Assert.Equal(z[0], Tz.Iana);
+                    foreach (var u in new[] { U("2026-01-15 12:00"), U("2026-07-15 12:00") })
+                        Assert.True(vart.GetUtcOffset(u) == Tz.Zone.GetUtcOffset(u), z[0]);
+                }
+        }
+
         [Fact]
         public void Heti_utemezes_es_hibas_leirasok()
         {

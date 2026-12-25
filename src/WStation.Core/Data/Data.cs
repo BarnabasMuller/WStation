@@ -217,7 +217,7 @@ namespace WStation.Core
             if (win == null) return false;
             try
             {
-                Zone = TimeZoneInfo.FindSystemTimeZoneById(win);
+                Zone = OperatingSystem.IsWindows() ? ById(win) : TimeZoneInfo.FindSystemTimeZoneById(Zones.First(z => z[1] == win && string.Equals(z[0], iana, StringComparison.OrdinalIgnoreCase))[0]);
                 foreach (var z in Zones) if (string.Equals(z[0], iana, StringComparison.OrdinalIgnoreCase)) Iana = z[0];
                 return true;
             }
@@ -226,8 +226,15 @@ namespace WStation.Core
 
         internal static TimeZoneInfo Find(string id)
         {
-            try { return TimeZoneInfo.FindSystemTimeZoneById(id); }
+            try { return ById(id); }
             catch { return TimeZoneInfo.Local; }
+        }
+
+        // 5.4: Linuxon (NAS) csak az IANA-név ismert; a Windows-azonosítóval eddig csendben a gép ideje lett volna érvényes
+        static TimeZoneInfo ById(string win)
+        {
+            if (!OperatingSystem.IsWindows()) foreach (var z in Zones) if (z[1] == win) return TimeZoneInfo.FindSystemTimeZoneById(z[0]);
+            return TimeZoneInfo.FindSystemTimeZoneById(win);
         }
 
         public static DateTime Local(long epoch) { return TimeZoneInfo.ConvertTimeFromUtc(Unix.AddSeconds(epoch), Zone); }
