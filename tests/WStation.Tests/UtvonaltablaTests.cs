@@ -62,7 +62,8 @@ namespace WStation.Tests
         {
             var reg = Ures(); var auth = new ProbaAuth { Szerep = Role.Nezo };
             var kapu = new ApiGate(reg, auth, false);
-            foreach (var r in RouteTable.All.Where(r => r.Role == Role.Admin)) Assert.True(kapu.Handle(Keres(Cim(r), r.Method)).Status == 403, r.Name);
+            var szerverKapu = new ApiGate(reg, auth, true);
+            foreach (var r in RouteTable.All.Where(r => r.Role == Role.Admin)) Assert.True((r.Has(RouteFlags.ServerOnly) ? szerverKapu : kapu).Handle(Keres(Cim(r), r.Method)).Status == 403, r.Name);
             foreach (var r in RouteTable.All.Where(r => r.Role == Role.Nezo && r.Method == "GET")) Assert.True(kapu.Handle(Keres(Cim(r))).Status is 200 or 503, r.Name);
             Assert.Equal(200, kapu.Handle(Keres("/api/ws/alap/ui", "POST")).Status);
 

@@ -40,6 +40,8 @@ namespace WStation.Core
         /// <summary>A munkamenet azonosítója (a sütié); csak összehasonlításra, kiírni tilos.</summary>
         public string Session;
         public Role Role = Role.Admin;
+        /// <summary>Az ellenőrzési napló; null, ha nincs (helyi mód).</summary>
+        public AuditLog Audit;
         /// <summary>A kérés kezdetekor betöltött adat (egy közben lefutó újratöltés nem cseréli ki a kezelő alatt); null, ha nincs.</summary>
         public Dataset Data;
         public int Status = 200;
@@ -97,7 +99,7 @@ namespace WStation.Core
             Get ("sys/update",              Admin, None, c => UpdateCheck.Json(false, out c.Status)),
             Post("sys/update",              Admin, Audit | Desktop, c => UpdateCheck.Json(true, out c.Status)),
             Get ("sys/workspaces",          Nezo,  None, SysApi.List),
-            Post("sys/workspaces",          Admin, Audit, SysApi.Create),
+            Post("sys/workspaces",          Admin, Audit | RouteFlags.Encrypted, SysApi.Create),
             Get ("sys/workspaces/known",    Admin, None, SysApi.Known),
             Post("sys/workspaces/rename",   Admin, Audit, SysApi.Rename),
             Post("sys/workspaces/delete",   Admin, Audit | Sudo, SysApi.Delete),
@@ -105,6 +107,7 @@ namespace WStation.Core
 
             Get ("sys/notifications",       Nezo,  None, NotificationCenter.ListJson),
             Post("sys/notifications/read",  Nezo,  None, NotificationCenter.MarkSeen, 1 * KB),
+            Get ("sys/audit",               Admin, RouteFlags.ServerOnly, c => c.Audit == null ? "{\"items\":[]}" : c.Audit.ListJson()),
             Post("sys/clienterror",         Nezo,  None, c => c.Registry.ClientErrors.Handle(c), 16 * KB),
 
             // ---- munkaterületi, adat nélkül is
@@ -127,6 +130,7 @@ namespace WStation.Core
             Post("ws/changelog",            Admin, None, c => ChangeLog.Handle("POST", c.Body, out c.Status), BigBody),
             Get ("ws/dlsettings",           Admin, None, c => DlSettings.Handle("GET", null, out c.Status)),
             Post("ws/dlsettings",           Admin, Audit, c => DlSettings.Handle("POST", c.Body, out c.Status)),
+            Post("ws/dlsettings/apikey",    Admin, Audit | RouteFlags.Encrypted, c => DlSettings.SetKey(c.Body, out c.Status), 4 * KB),
             Get ("ws/ini",                  Nezo,  None, c => IniEdit.Handle("GET", null, false, out c.Status)),
             Post("ws/ini",                  Admin, Audit, c => IniEdit.Handle("POST", c.Body, false, out c.Status)),
             Post("ws/ini/preview",          Admin, ReadOnly, c => IniEdit.Handle("POST", c.Body, true, out c.Status)),

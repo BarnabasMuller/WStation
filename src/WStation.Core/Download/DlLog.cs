@@ -48,8 +48,8 @@ namespace WStation.Core.Download
         }
         public string Mask(string s)
         {
-            foreach (var x in secrets) s = s.Replace(x, "<kulcs>", StringComparison.OrdinalIgnoreCase);
-            return s;
+            foreach (var x in secrets) s = s.Replace(x, SecretMask.Placeholder, StringComparison.OrdinalIgnoreCase);
+            return SecretMask.Apply(s);
         }
 
         public void Info(string m) { Write(DlLevel.Info, "INFO ", m); }

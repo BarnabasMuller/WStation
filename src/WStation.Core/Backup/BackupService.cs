@@ -129,7 +129,7 @@ namespace WStation.Core
             }
         }
 
-        const string SecretsFile = "titkok.json";
+        const string SecretsFile = SecretStore.FileName;
         static bool IsIni(ZipArchiveEntry e) { return e.Name.EndsWith(".ini", StringComparison.OrdinalIgnoreCase); }
         static string Text(ZipArchiveEntry e) { using (var r = new StreamReader(e.Open(), Encoding.Latin1, false)) return r.ReadToEnd(); }
 
@@ -265,6 +265,7 @@ namespace WStation.Core
                         }
                         throw;
                     }
+                    foreach (var pl in plan) if (Path.GetFileName(pl[0]).Equals(SecretsFile, StringComparison.OrdinalIgnoreCase)) PrivateFile.Restrict(pl[0]);
                     foreach (var pl in plan) if (pl[2] != null) try { Guard.Delete(pl[2]); } catch { }
                 }
                 ChangeLog.Add("Biztonsági mentés", "visszaállítás", null, Path.GetFileName(src) + " (" + plan.Count + " fájl)", null);

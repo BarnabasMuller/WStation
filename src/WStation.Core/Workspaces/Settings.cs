@@ -404,6 +404,7 @@ SzelesDelutanKmh=20
                 }
             }
             catch { }
+            string key; if (d.TryGetValue("ApiKey", out key)) SecretMask.Register(key);   // 5.6: aki beolvasta, annak a naplójába se kerülhessen
             return d;
         }
 

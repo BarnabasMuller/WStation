@@ -220,6 +220,27 @@ namespace WStation.Core
             { "MetarKod", v => System.Text.RegularExpressions.Regex.IsMatch(v ?? "", "^[A-Z]{4}$") }
         };
 
+        /// <summary>Az API-kulcs cseréje (5.6): <c>{ apiKey }</c>. A kulcs válaszban, naplóban, változásnaplóban nem jelenik meg.</summary>
+        public static string SetKey(string body, out int status)
+        {
+            Dictionary<string, object> d = null; object v = null;
+            try { d = Json.DeserializeObject(body ?? "") as Dictionary<string, object>; } catch (Exception) { }
+            if (d == null || !d.TryGetValue("apiKey", out v) || !StationSetup.ValidKey(v as string)) { status = 400; return "{\"error\":\"Az API-kulcs hibás: 8–64 betű, szám vagy kötőjel lehet.\"}"; }
+            string key = (string)v, ini = AppState.L.DlIni;
+            SecretMask.Register(key);
+            if (!File.Exists(ini)) { status = 400; return "{\"error\":\"Még nincs beallitasok.ini – előbb indítsd el egyszer a Letöltőt.\"}"; }
+            Guard.Locked(ini, () =>
+            {
+                var lines = File.ReadAllLines(ini, Encoding.UTF8).ToList();
+                int idx = lines.FindIndex(l => System.Text.RegularExpressions.Regex.IsMatch(l, @"^\s*ApiKey\s*=", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
+                if (idx >= 0) lines[idx] = Guard.IniLine("ApiKey", key); else lines.Add(Guard.IniLine("ApiKey", key));
+                Guard.WriteAllLinesAtomic(ini, lines, new UTF8Encoding(true));
+            });
+            ChangeLog.Add("Letöltő beállítás", "API-kulcs", null, "megváltozott", null);
+            status = 200;
+            return "{\"beallitva\":true}";
+        }
+
         public static string Handle(string method, string body, out int status)
         {
             status = 200;

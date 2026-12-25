@@ -1726,6 +1726,8 @@
   "Az automatikus letöltés nem sikerül": "La descarga automática falla",
   "Egy ütemezett feladat nem sikerül": "Una tarea programada falla",
   "A feladat 30 perc alatt sem fejeződött be, ezért megszakítottam": "La tarea no terminó en 30 minutos y se ha interrumpido",
+  "Az API-kulcs hibás: 8–64 betű, szám vagy kötőjel lehet": "Clave API no válida: usa de 8 a 64 letras, cifras o guiones",
+  "megváltozott": "cambiado",
   "Elértem a napi hívási limitet": "Se alcanzó el límite diario de llamadas",
   "elmentve a beállításfájlba": "guardado en el archivo de ajustes",
   "Előzmény": "Historial",

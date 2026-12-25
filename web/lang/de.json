@@ -1726,6 +1726,8 @@
   "Az automatikus letöltés nem sikerül": "Der automatische Download schlägt fehl",
   "Egy ütemezett feladat nem sikerül": "Eine geplante Aufgabe schlägt fehl",
   "A feladat 30 perc alatt sem fejeződött be, ezért megszakítottam": "Die Aufgabe wurde nach 30 Minuten nicht fertig und daher abgebrochen",
+  "Az API-kulcs hibás: 8–64 betű, szám vagy kötőjel lehet": "Ungültiger API-Schlüssel: 8–64 Buchstaben, Ziffern oder Bindestriche",
+  "megváltozott": "geändert",
   "Elértem a napi hívási limitet": "Tägliches Aufruflimit erreicht",
   "elmentve a beállításfájlba": "in der Einstellungsdatei gespeichert",
   "Előzmény": "Verlauf",
