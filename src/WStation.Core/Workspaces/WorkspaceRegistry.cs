@@ -61,6 +61,8 @@ namespace WStation.Core
 
         /// <summary>A felület hibáinak naplója és óránkénti korlátja (4.3) – folyamatonként egy, mint a nyilvántartás.</summary>
         public readonly ClientErrorLog ClientErrors = new ClientErrorLog();
+        /// <summary>A kimenő értesítések (5.5) – a szerver állítja be; null: nincs (asztali program).</summary>
+        public NotifyTargets Notify;
         /// <summary>Ennyi tétlenség után ürül ki egy munkaterület a memóriából (PLAN-3.0 6.4).</summary>
         public static readonly TimeSpan IdleLimit = TimeSpan.FromMinutes(30);
 

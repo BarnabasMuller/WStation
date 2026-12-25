@@ -243,6 +243,14 @@ namespace WStation.Core
             return TimeZoneInfo.FindSystemTimeZoneById(win);
         }
 
+        /// <summary>Egy munkaterület beállított időzónája a betöltése nélkül (ütemező, riasztások).</summary>
+        public static TimeZoneInfo Of(Layout l)
+        {
+            string v;
+            Settings.ReadIni(l.Settings).TryGetValue("Idozona", out v);
+            return Find((v == null ? null : WindowsId(v.Trim())) ?? WindowsId("Europe/Budapest"));
+        }
+
         public static DateTime Local(long epoch) { return TimeZoneInfo.ConvertTimeFromUtc(Unix.AddSeconds(epoch), Zone); }
         public static int DayNumber(DateTime local) { return (int)(local.Date - Base).TotalDays; }
         public static DateTime DateOf(int day) { return Base.AddDays(day); }

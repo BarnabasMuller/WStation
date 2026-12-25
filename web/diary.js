@@ -89,7 +89,8 @@ const ALERT_UI = [
   ['RiasztasNyomas', 'NyomasEses3h', 'Gyors nyomásesés', 'csökkenés 3 óra alatt', 'presd', [0.5, 20]],
   ['RiasztasSzel', 'LokesHatar', 'Erős széllökés', 'vagy erősebb', 'wind', [10, 200]],
   ['RiasztasEso', 'EsoIntenzitas', 'Felhőszakadás', 'vagy hevesebb', 'rate', [1, 300]],
-  ['RiasztasHoseg', 'HosegHatar', 'Hőség', 'vagy melegebb', 'temp', [20, 45]]
+  ['RiasztasHoseg', 'HosegHatar', 'Hőség', 'vagy melegebb', 'temp', [20, 45]],
+  ['RiasztasNincsAdat', 'NincsAdatOra', 'Nem jön adat az állomásról', 'vagy tovább', 'hours', [2, 168]]
 ];
 async function renderAlerts() {
   let a;

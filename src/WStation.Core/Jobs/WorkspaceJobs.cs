@@ -46,7 +46,7 @@ namespace WStation.Core.Jobs
             foreach (var w in reg.List())
             {
                 if (!Directory.Exists(w.Folder)) continue;   // pl. levált meghajtó: a feladat visszajön, ha a mappa is
-                string id = w.Id; var l = Layout.For(w.Folder); var zone = Zone(l);
+                string id = w.Id; var l = Layout.For(w.Folder); var zone = Tz.Of(l);
                 if (DownloadBatch.Configured(l))
                 {
                     var t = JobTiming.From(GetSchedule(id), zone);
@@ -57,18 +57,10 @@ namespace WStation.Core.Jobs
             return res;
         }
 
-        static TimeZoneInfo Zone(Layout l)
-        {
-            string v = null;
-            try { if (File.Exists(l.Settings)) Settings.ReadIni(l.Settings).TryGetValue("Idozona", out v); }
-            catch (IOException) { }   // épp írják: a következő körben jó lesz
-            return Tz.Find((v == null ? null : Tz.WindowsId(v.Trim())) ?? Tz.WindowsId("Europe/Budapest"));
-        }
-
         JobOutcome RunDownload(string id, CancellationToken ct)
         {
             using (var l = reg.EnterJob(id))
-                return Outcome(new DownloadEngine(l.Workspace.L, l.Workspace.Home.Base, new DownloadOptions { Handler = http, Notify = Notify, LockTimeout = TimeSpan.FromMinutes(1) }, ct).Run(), ct);
+                return Outcome(new DownloadEngine(l.Workspace.L, l.Workspace.Home.Base, new DownloadOptions { Handler = http, Notify = (title, text) => Notify(id, title, text), LockTimeout = TimeSpan.FromMinutes(1) }, ct).Run(), ct);
         }
         JobOutcome RunBackup(string id, CancellationToken ct)
         {
@@ -83,7 +75,13 @@ namespace WStation.Core.Jobs
             return r.Code == 0 ? JobOutcome.Ok() : JobOutcome.Fail(UpdateJob.Text(r.Code));
         }
 
-        static void Notify(string title, string text) { if (Host.Notifier != null) Host.Notifier.Notify(title, text); }
+        // több munkaterületnél a címből derüljön ki, melyikről szól
+        void Notify(string id, string title, string text)
+        {
+            var all = reg.List(); var w = all.FirstOrDefault(x => x.Id == id);
+            if (all.Count > 1 && w != null) title += " (" + w.Name + ")";
+            if (reg.Notify != null) reg.Notify.Notify(title, text); else if (Host.Notifier != null) Host.Notifier.Notify(title, text);
+        }
 
         void Log(JobSpec s, string text)
         {
@@ -97,7 +95,7 @@ namespace WStation.Core.Jobs
             {
                 NotificationCenter.Add(l.Workspace.L.App, new Notification { T = NotificationCenter.Now, Key = "utemezo", Severity = "hiba", Title = title, Text = message });
                 string lang = UiSettings.Lang(Role.Admin);
-                Notify(Langs.T("WStation – " + title, lang), Langs.T(message, lang));
+                Notify(s.Workspace, Langs.T("WStation – " + title, lang), Langs.T(message, lang));
             }
         }
 

@@ -27,6 +27,8 @@ namespace WStation.Tests
         static readonly Dictionary<(string Id, string Mezo), string> IsmertElteresek = new()
         {
             { ("update", "current"), "a futó program verziója: a mag szerelvényének verziója (3.0), nem 2.2.8" },
+            { ("alerts", "RiasztasNincsAdat"), "új riasztás (5.5): nem jön adat; alapból ki" },
+            { ("alerts", "NincsAdatOra"), "új riasztás (5.5): nem jön adat; alapból ki" },
         };
 
         // 2.3: a rögzített (2.x) címek mai helye – minden az alap munkaterületen, kivéve a rendszerszintűvé vált végpontokat
@@ -113,7 +115,7 @@ namespace WStation.Tests
                 case JsonValueKind.Object:
                 {
                     var ka = a.EnumerateObject().Select(p => p.Name).ToList();
-                    var kb = b.EnumerateObject().Select(p => p.Name).ToList();
+                    var kb = b.EnumerateObject().Select(p => p.Name).Where(n => ka.Contains(n) || !kihagy.Contains(path.Length == 0 ? n : path + "." + n)).ToList();   // indokoltan új mező
                     if (!ka.SequenceEqual(kb))
                     {
                         elteres.Add(hol + ": kulcsok (név vagy sorrend) – várt: [" + string.Join(",", ka) + "], kapott: [" + string.Join(",", kb) + "]");

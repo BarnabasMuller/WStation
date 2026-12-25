@@ -3,7 +3,7 @@
    A lista a program egészéé: minden munkaterület értesítése benne van. */
 
 let NOTIF = { seen: 0, items: [] };
-const NOTIF_ICON = { fagy: '❄️', hoseg: '🌡️', nyomas: '📉', szel: '💨', eso: '🌧️' };
+const NOTIF_ICON = { fagy: '❄️', hoseg: '🌡️', nyomas: '📉', szel: '💨', eso: '🌧️', nincsadat: '📡', utemezo: '⚠️' };
 async function loadNotifications() {
   try { const r = await api('/api/sys/notifications', { process: true }); if (r && Array.isArray(r.items)) { NOTIF = r; renderBell(); } }
   catch (e) { logError(e); }   // a harang nélkül minden más működik

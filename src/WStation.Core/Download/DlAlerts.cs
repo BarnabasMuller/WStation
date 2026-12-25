@@ -67,13 +67,22 @@ namespace WStation.Core.Download
             return double.NaN;
         }
 
-        public void Check(ObservationStore obs, string station, string appDir)
+        public void Check(ObservationStore obs, string station, string appDir, bool complete = false)
         {
             long now = (long)(Clock.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds;
             var rows = obs.RowsSince(station, now - 4 * 3600).Select(r => new { r, t = (long)Num(r, "epoch") }).ToList();
-            if (rows.Count == 0 || now - rows[rows.Count - 1].t > 2 * 3600) return;   // nincs friss adat
-            var lastRow = rows[rows.Count - 1];
             var msgs = new List<string[]>();   // kulcs, cím, szöveg
+            if (rows.Count == 0 || now - rows[rows.Count - 1].t > 2 * 3600)
+            {
+                // nincs friss adat: ha a letöltés rendben volt, az állomás hallgat (5.5). A két hete elhallgatottat már nem jelezzük.
+                if (!Cfg.AlNoData || !complete) return;
+                long last = rows.Count > 0 ? rows[rows.Count - 1].t : obs.RowsSince(station, now - 14 * 86400).Select(r => (long)Num(r, "epoch")).DefaultIfEmpty(0).Max();
+                if (last <= 0 || now - last < Cfg.NoDataH * 3600L) return;
+                msgs.Add(new[] { "nincsadat", "Nem jön adat az állomásról", "Az utolsó mérés kora: " + ((now - last) / 3600).ToString(Inv) + " óra. Ellenőrizd az állomás áramellátását és internetkapcsolatát." });
+                Send(msgs, appDir);
+                return;
+            }
+            var lastRow = rows[rows.Count - 1];
             LoadUnits(appDir);
 
             double tl = Num(lastRow.r, "tempLow"), th = Num(lastRow.r, "tempHigh");
@@ -98,8 +107,14 @@ namespace WStation.Core.Download
             if (Cfg.AlRain && !double.IsNaN(rate) && rate >= Cfg.RainT)
                 msgs.Add(new[] { "eso", "Felhőszakadás", "Csapadékintenzitás " + RateText(rate) + "." });
 
-            if (msgs.Count == 0) return;
-            int h = Clock.Now.Hour;
+            if (msgs.Count > 0) Send(msgs, appDir);
+        }
+
+        // csendes órák és ismétlésvédelem, majd kézbesítés
+        void Send(List<string[]> msgs, string appDir)
+        {
+            // a munkaterület helyi ideje: a szerver órája más időzónában is járhat
+            int h = TimeZoneInfo.ConvertTimeFromUtc(Clock.UtcNow, Tz.Of(Layout.For(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(appDir)))))).Hour;
             bool quiet = Cfg.QuietFrom != Cfg.QuietTo && (Cfg.QuietFrom < Cfg.QuietTo ? h >= Cfg.QuietFrom && h < Cfg.QuietTo : h >= Cfg.QuietFrom || h < Cfg.QuietTo);
             if (quiet) { Log.Info("Riasztás csendes órában, nem jelzem: " + string.Join(", ", msgs.Select(m => m[1]))); return; }
 

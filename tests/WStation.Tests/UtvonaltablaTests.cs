@@ -97,7 +97,7 @@ namespace WStation.Tests
             Assert.Equal(200, szerver.Handle(Keres("/api/ws/alap/status")).Status);
             // kényes művelet friss jelszó nélkül
             auth.Friss = false;
-            foreach (var r in RouteTable.All.Where(r => r.Has(RouteFlags.Sudo))) Assert.True(kapu.Handle(Keres(Cim(r), r.Method)).Status == 403, r.Name);
+            foreach (var r in RouteTable.All.Where(r => r.Has(RouteFlags.Sudo))) Assert.True((r.Has(RouteFlags.ServerOnly) ? szerver : kapu).Handle(Keres(Cim(r), r.Method)).Status == 403, r.Name);
         }
 
         [Fact]
@@ -155,6 +155,7 @@ namespace WStation.Tests
             for (int i = 0; i < 2000; i++) sb.Append(BetoltesTests.Sor(1767222000L + i * 300));
             File.WriteAllText(Path.Combine(l.Data, "idojaras_adatok.csv"), sb.ToString(), new UTF8Encoding(true));
             var reg = new WorkspaceRegistry(dir, loader: _ => { });
+            reg.Notify = new NotifyTargets(l);   // mint a szerveren: a csak szerveres címek is válaszoljanak
             var ws = reg.Open("alap"); ws.backupChecked = true;
             using (Ctx.Enter(ws)) { AppState.RefreshAsync(false); for (int i = 0; i < 600 && (ws.Status == "loading" || Volatile.Read(ref ws.busy) != 0); i++) Thread.Sleep(50); }
             Assert.True(ws.Status == "ready", ws.Message);

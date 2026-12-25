@@ -129,7 +129,8 @@ const QTY = {
   rate: { c: v => rconv(v), l: () => rrlabel(), d: d => rdec(d) },
   wind: { c: v => wconv(v), l: () => wlabel(), d: d => (windUnit() === 'kmh' || windUnit() === 'mph') ? d : Math.max(1, d) },
   pres: { c: v => pconv(v), l: () => plabel(), d: d => pdec(d) },
-  presd: { c: v => pconv(v), l: () => plabel(), d: d => pdec(d) }
+  presd: { c: v => pconv(v), l: () => plabel(), d: d => pdec(d) },
+  hours: { c: v => v, l: () => trWhole('óra'), d: () => 0 }
 };
 const UNIT_Q = { '°C': 'temp', 'mm': 'rain', 'mm/h': 'rate', 'km/h': 'wind', 'hPa': 'pres' };
 function qv(q, v) { if (v == null || isNaN(v)) return null; return QTY[q] ? QTY[q].c(v) : v; }
