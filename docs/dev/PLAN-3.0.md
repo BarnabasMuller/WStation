@@ -376,8 +376,8 @@ platformon – így Windowson és Linuxon biztosan ugyanaz az eredmény.
 - A zárfájlok nem kerülnek mentésbe; induláskor az árva zárfájl nem akadály (a zár a megnyitott fájlleíró, nem a fájl léte).
 
 ### 7.5 Időzóna
-`Tz.Set(iana)`: először az IANA-nevet próbálja (`TimeZoneInfo.FindSystemTimeZoneById("Europe/Budapest")` – Linuxon ez a természetes, a
-.NET 10 Windowson is érti), ha nem megy, a táblázat szerinti Windows-nevet. Ha egyik sem: hiba a beállításnál, nem csendes visszaesés a
+`Tz.Set(iana)`: először az IANA-nevet próbálja (`TimeZoneInfo.FindSystemTimeZoneById("Europe/Budapest")` – Linuxon ez a természetes;
+Windowson invariáns módban nem ismert), ha nem megy, a táblázat szerinti Windows-nevet. Ha egyik sem: hiba a beállításnál, nem csendes visszaesés a
 gép időzónájára. A szerver nem függ a gép helyi idejétől: minden számítás a munkaterület időzónájában történik.
 
 ### 7.6 Naplózás
