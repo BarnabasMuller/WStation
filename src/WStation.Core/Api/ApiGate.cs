@@ -20,6 +20,8 @@ namespace WStation.Core
         /// <summary>A munkamenet sütijének értéke (null, ha nincs).</summary>
         public string Cookie;
         public bool Encrypted, Loopback;
+        /// <summary>A hívó IP-címe (az ellenőrzési naplóhoz).</summary>
+        public string Remote;
         public Stream Body;
         /// <summary>A törzs bejelentett hossza; negatív, ha ismeretlen.</summary>
         public long ContentLength = -1;
@@ -73,9 +75,11 @@ namespace WStation.Core
         readonly WorkspaceRegistry registry;
         readonly IAuth auth;
         readonly bool server;
+        readonly AuditLog audit;
 
         /// <param name="server">Szerver mód: a csak asztali címek nincsenek meg; helyi módban a csak szerveresek.</param>
-        public ApiGate(WorkspaceRegistry registry, IAuth auth, bool server) { this.registry = registry; this.auth = auth; this.server = server; }
+        /// <param name="audit">Ellenőrzési napló a <see cref="RouteFlags.Audit"/> címekhez (szerver mód); null: nincs.</param>
+        public ApiGate(WorkspaceRegistry registry, IAuth auth, bool server, AuditLog audit = null) { this.registry = registry; this.auth = auth; this.server = server; this.audit = audit; }
 
         public ApiResponse Handle(ApiRequest r)
         {
@@ -88,12 +92,19 @@ namespace WStation.Core
                 return ApiRouter.Error(403, "A kérés nem a program felületéről jött.");
             if (route == null) return ApiRouter.NoRoute(status);
             if (route.Has(server ? RouteFlags.DesktopOnly : RouteFlags.ServerOnly)) return ApiRouter.NoRoute(404);
-            if (role < route.Role) return ApiRouter.Forbidden();
-            if (route.Has(RouteFlags.Encrypted) && !r.Encrypted && !r.Loopback) return ApiRouter.Error(403, "Ez a művelet csak titkosított kapcsolaton érhető el.");
-            if (route.Has(RouteFlags.Sudo) && !auth.Confirmed(r)) return ApiRouter.Error(403, "Ehhez a művelethez add meg újra a jelszavadat.");
+            if (role < route.Role) return Audited(route, r, role, id, ApiRouter.Forbidden());
+            if (route.Has(RouteFlags.Encrypted) && !r.Encrypted && !r.Loopback) return Audited(route, r, role, id, ApiRouter.Error(403, "Ez a művelet csak titkosított kapcsolaton érhető el."));
+            if (route.Has(RouteFlags.Sudo) && !auth.Confirmed(r)) return Audited(route, r, role, id, ApiRouter.Error(403, "Ehhez a művelethez add meg újra a jelszavadat."));
             string body = null;
             if (r.Method != "GET" && !ReadBody(r, route.MaxBody, out body)) return ApiRouter.Error(413, "A kérés túl nagy.");
-            return ApiRouter.Run(registry, route, id, r.Query, body, role, r.Cookie);
+            return Audited(route, r, role, id, ApiRouter.Run(registry, route, id, r.Query, body, role, r.Cookie, audit));
+        }
+
+        // az elutasított próbálkozás is nyomot hagy
+        ApiResponse Audited(Route route, ApiRequest r, Role role, string id, ApiResponse resp)
+        {
+            if (audit != null && route.Has(RouteFlags.Audit)) audit.Write(role, r.Cookie, r.Remote, route.Method + " " + route.Name, id, resp.Status.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            return resp;
         }
 
         // legfeljebb max bájt: egy óriási kérés ne fogyassza el a memóriát (a bejelentett hosszban nem bízunk)

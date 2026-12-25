@@ -1726,6 +1726,8 @@
   "Az automatikus letöltés nem sikerül": "Automatic download is failing",
   "Egy ütemezett feladat nem sikerül": "A scheduled task is failing",
   "A feladat 30 perc alatt sem fejeződött be, ezért megszakítottam": "The task did not finish in 30 minutes, so it was stopped",
+  "Az API-kulcs hibás: 8–64 betű, szám vagy kötőjel lehet": "Invalid API key: use 8–64 letters, digits or hyphens",
+  "megváltozott": "changed",
   "Elértem a napi hívási limitet": "Reached the daily call limit",
   "elmentve a beállításfájlba": "saved in the settings file",
   "Előzmény": "History",
