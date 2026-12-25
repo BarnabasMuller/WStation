@@ -133,7 +133,7 @@ namespace WStation.Tests
                 foreach (var z in Tz.Zones)
                 {
                     // Windowson ebben a beállításban (InvariantGlobalization) csak a Windows-név él, Linuxon csak az IANA
-                    var vart = TimeZoneInfo.FindSystemTimeZoneById(z[OperatingSystem.IsWindows() ? 1 : 0]);
+                    if (!TimeZoneInfo.TryFindSystemTimeZoneById(z[OperatingSystem.IsWindows() ? 1 : 0], out var vart)) vart = TimeZoneInfo.FindSystemTimeZoneById(z[0].Replace("Kiev", "Kyiv"));
                     Assert.True(Tz.Set(z[0]), z[0]); Assert.Equal(z[0], Tz.Iana);
                     foreach (var u in new[] { U("2026-01-15 12:00"), U("2026-07-15 12:00") })
                         Assert.True(vart.GetUtcOffset(u) == Tz.Zone.GetUtcOffset(u), z[0]);

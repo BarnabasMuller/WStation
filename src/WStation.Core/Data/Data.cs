@@ -217,7 +217,7 @@ namespace WStation.Core
             if (win == null) return false;
             try
             {
-                Zone = OperatingSystem.IsWindows() ? ById(win) : TimeZoneInfo.FindSystemTimeZoneById(Zones.First(z => z[1] == win && string.Equals(z[0], iana, StringComparison.OrdinalIgnoreCase))[0]);
+                Zone = Native(iana, win);
                 foreach (var z in Zones) if (string.Equals(z[0], iana, StringComparison.OrdinalIgnoreCase)) Iana = z[0];
                 return true;
             }
@@ -226,14 +226,20 @@ namespace WStation.Core
 
         internal static TimeZoneInfo Find(string id)
         {
-            try { return ById(id); }
+            try { return Native(null, id); }
             catch { return TimeZoneInfo.Local; }
         }
 
         // 5.4: Linuxon (NAS) csak az IANA-név ismert; a Windows-azonosítóval eddig csendben a gép ideje lett volna érvényes
-        static TimeZoneInfo ById(string win)
+        static TimeZoneInfo Native(string iana, string win)
         {
-            if (!OperatingSystem.IsWindows()) foreach (var z in Zones) if (z[1] == win) return TimeZoneInfo.FindSystemTimeZoneById(z[0]);
+            if (!OperatingSystem.IsWindows())
+                foreach (var z in Zones.Where(z => z[1] == win).OrderBy(z => string.Equals(z[0], iana, StringComparison.OrdinalIgnoreCase) ? 0 : 1))
+                {
+                    TimeZoneInfo t;
+                    // az újabb rendszerekben Kijev neve Kyiv
+                    if (TimeZoneInfo.TryFindSystemTimeZoneById(z[0], out t) || TimeZoneInfo.TryFindSystemTimeZoneById(z[0].Replace("Kiev", "Kyiv"), out t)) return t;
+                }
             return TimeZoneInfo.FindSystemTimeZoneById(win);
         }
 
