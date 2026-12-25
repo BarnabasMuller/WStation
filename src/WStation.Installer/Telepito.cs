@@ -773,7 +773,8 @@ namespace Telepito
                 var js = new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = int.MaxValue };
                 string dir = Path.Combine(target, Names.ViewApp), ui = Path.Combine(dir, "felulet.json");
                 Dictionary<string, object> d = null;
-                if (File.Exists(ui)) try { d = js.DeserializeObject(File.ReadAllText(ui, Encoding.UTF8)) as Dictionary<string, object>; } catch { }
+                string t = StoreFile.Read(ui);   // ha most nem olvasható, a nyelv nem mentődik – de a beállítások megmaradnak (2.2.9)
+                if (t != null) { try { d = js.DeserializeObject(t) as Dictionary<string, object>; } catch { } if (d == null) StoreFile.KeepCopy(ui); }
                 if (d == null) d = new Dictionary<string, object>();
                 if (code != "hu" || d.ContainsKey("lang"))
                 {

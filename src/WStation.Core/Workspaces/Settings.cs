@@ -384,6 +384,18 @@ SzelesDelutanKmh=20
             return null;
         }
 
+        static void ParseIni(TextReader r, Dictionary<string, string> d)
+        {
+            string line;
+            while ((line = r.ReadLine()) != null)
+            {
+                line = line.Trim();
+                if (line.Length == 0 || line[0] == '#' || line[0] == ';') continue;
+                int eq = line.IndexOf('=');
+                if (eq > 0) d[line.Substring(0, eq).Trim()] = line.Substring(eq + 1).Trim();
+            }
+        }
+
         public static Dictionary<string, string> ReadIni(string path)
         {
             var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -391,19 +403,18 @@ SzelesDelutanKmh=20
             try
             {
                 using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-                using (var sr = new StreamReader(fs, Encoding.UTF8, true))
-                {
-                    string line;
-                    while ((line = sr.ReadLine()) != null)
-                    {
-                        line = line.Trim();
-                        if (line.Length == 0 || line[0] == '#' || line[0] == ';') continue;
-                        int eq = line.IndexOf('=');
-                        if (eq > 0) d[line.Substring(0, eq).Trim()] = line.Substring(eq + 1).Trim();
-                    }
-                }
+                using (var sr = new StreamReader(fs, Encoding.UTF8, true)) ParseIni(sr, d);
             }
             catch { }
+            string key; if (d.TryGetValue("ApiKey", out key)) SecretMask.Register(key);   // 5.6: aki beolvasta, annak a naplójába se kerülhessen
+            return d;
+        }
+
+        /// <summary>Mint a <see cref="ReadIni"/>, de foglalt fájlnál újrapróbál, és ha így sem olvasható, kivételt dob (nem üres listát ad).</summary>
+        public static Dictionary<string, string> ReadIniStrict(string path)
+        {
+            var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            ParseIni(new StringReader(StoreFile.Read(path) ?? ""), d);
             string key; if (d.TryGetValue("ApiKey", out key)) SecretMask.Register(key);   // 5.6: aki beolvasta, annak a naplójába se kerülhessen
             return d;
         }

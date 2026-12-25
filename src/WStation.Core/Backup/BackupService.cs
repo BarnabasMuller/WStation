@@ -300,7 +300,7 @@ namespace WStation.Core
 
         internal static void KeepSecrets(string tmp, string current)
         {
-            var cur = File.Exists(current) ? Settings.ReadIni(current) : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var cur = Settings.ReadIniStrict(current);   // ha most nem olvasható, kivétel: különben a mostani kulcs helyére a mentésbeli kerülne (2.2.9)
             var keep = new[] { "ApiKey", "StationId", "ApiBaseUrl" };
             var lines = File.ReadAllLines(tmp, Encoding.UTF8).Where(l =>
             {

@@ -1,4 +1,5 @@
 #nullable disable
+// NET48: a telepítő (WStation.Installer) forrásként is lefordítja – csak a .NET Framework 4.8-ban is meglévő API.
 using System;
 using System.IO;
 using System.Linq;
@@ -8,7 +9,7 @@ using System.Threading;
 namespace WStation.Core.Common
 {
     /// <summary>
-    /// A felhasználó kézzel írt adatainak (kerti napló, futónapló, szárazság, felület) olvasása. A „most nem olvasható” (vírusirtó, felhőszinkron
+    /// A felhasználó kézzel írt adatainak (kerti napló, futónapló, szárazság, kalibráció, felület) olvasása. A „most nem olvasható” (vírusirtó, felhőszinkron
     /// fogja) nem azonos a „nincs” vagy „sérült” állapottal: ha annak vennénk, a következő mentés az üres listával írná felül a meglévő adatot.
     /// </summary>
     static class StoreFile

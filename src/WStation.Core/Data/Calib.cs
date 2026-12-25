@@ -41,8 +41,11 @@ namespace WStation.Core
 
         public static Cfg Load()
         {
-            try { if (File.Exists(FilePath)) return Common.Json.Deserialize<Cfg>(File.ReadAllText(FilePath, Encoding.UTF8)) ?? new Cfg(); }
+            string t = StoreFile.Read(FilePath);   // ha most nem olvasható, kivétel: egy mentés ne írja felül a kézi méréseket (2.2.9)
+            if (t == null) return new Cfg();
+            try { return Common.Json.Deserialize<Cfg>(t) ?? new Cfg(); }
             catch (Exception ex) { AppState.Log("A kalibracio.json sérült: " + ex.Message); }
+            StoreFile.KeepCopy(FilePath);
             return new Cfg();
         }
 
@@ -173,7 +176,7 @@ namespace WStation.Core
         {
             if (ds.RawPtot == null) { ds.RawPtot = (float[])ds.C[Col.PTOT].Clone(); ds.RawPrate = (float[])ds.C[Col.PRATE].Clone(); }
             Cfg c;
-            try { c = Load(); } catch { c = new Cfg(); }
+            try { c = Load(); } catch (Exception ex) { AppState.Log("A kalibracio.json most nem olvasható, a csapadék kalibrálatlan: " + ex.Message); c = new Cfg(); }
             var ev = Evaluate(ds, c, s.GapMinutes);
             ds.CalibRes = ev;
             float[] pt = ds.C[Col.PTOT], pr = ds.C[Col.PRATE];
