@@ -205,7 +205,7 @@ SzelesDelutanKmh=20
             catch (Exception ex) { s.Warnings.Add("A megjelenito.ini nem hozható létre: " + ex.Message); }
 
             var res = FromDict(ReadIni(path), L, s);
-            Tz.Set(res.TimeZone);   // minden napváltás, dátum és óra ebben az időzónában
+            if (!Tz.Set(res.TimeZone)) res.Warnings.Add("Az időzóna ezen a gépen nem ismert: " + res.TimeZone + " – marad: " + Tz.Iana);   // minden napváltás, dátum és óra ebben az időzónában
             return res;
         }
 

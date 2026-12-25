@@ -245,7 +245,7 @@ namespace WStation.Core
                 if (e.IsBase) throw new InvalidOperationException("Az alap munkaterület nem törölhető.");
                 if (keep.Contains(e.Id)) throw new InvalidOperationException("A munkaterülethez ütemezett feladat tartozik; előbb azt kell megszüntetni.");
                 Slot s;
-                if (slots.TryGetValue(e.Id, out s) && !CanEvict(e.Id, s, false))
+                if (jobs.ContainsKey(e.Id) || (slots.TryGetValue(e.Id, out s) && !CanEvict(e.Id, s, false)))
                     throw new InvalidOperationException("A munkaterület használatban van (betöltés, letöltés vagy kérés fut); próbáld újra, ha végzett.");
 
                 string moved = null;
@@ -317,6 +317,23 @@ namespace WStation.Core
             }
             return new WorkspaceLease(s.Ws, Ctx.Enter(s.Ws), () => { lock (gate) { s.Leases--; s.LastUsedUtc = Clock.UtcNow; } });
         }
+
+        /// <summary>
+        /// 5.4: belépés háttérfeladathoz, az adatok betöltése nélkül (külön, eldobható környezet: a felület által látottat nem érinti). Amíg a
+        /// visszaadott érték él, a munkaterület nem törölhető.
+        /// </summary>
+        public WorkspaceLease EnterJob(string id)
+        {
+            WorkspaceContext ws;
+            lock (gate)
+            {
+                var e = Get(id); int n;
+                ws = NewContext(e);
+                jobs[e.Id] = jobs.TryGetValue(e.Id, out n) ? n + 1 : 1;
+            }
+            return new WorkspaceLease(ws, Ctx.Enter(ws), () => { lock (gate) { if (--jobs[ws.Id] == 0) jobs.Remove(ws.Id); } });
+        }
+        readonly Dictionary<string, int> jobs = new Dictionary<string, int>(StringComparer.Ordinal);   // futó háttérfeladatok
 
         // (a zár alatt hívandó) csak akkor veszi ki a slotot, ha még az a példány van benne
         void DropSlot(string id, Slot s)
