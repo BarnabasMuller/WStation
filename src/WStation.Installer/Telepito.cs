@@ -188,11 +188,10 @@ namespace Telepito
                 var vd = ExeVersion(Names.FindExe(target, "downloader") ?? Path.Combine(target, Names.Downloader));
                 var v1 = ExeVersion(Path.Combine(target, "Idojaras.exe"));
                 s.Installed = new[] { vv, vd, v1 }.Where(v => v != null).OrderByDescending(v => v).FirstOrDefault();
-                bool rootCsv = Directory.GetFiles(target, "*.csv").Any(IsObsCsv);
-                bool oldExe = ProvenOld(target);
+                bool oldExe = ProvenOld(target), rootCsv = RootCsvs(target, oldExe).Any();
                 s.HasData = rootCsv || (Directory.Exists(Path.Combine(target, Names.Data)) && Directory.GetFiles(Path.Combine(target, Names.Data), "*.csv").Length > 0);
 
-                if (vv == null && vd == null && (rootCsv || oldExe))
+                if (vv == null && vd == null && (oldExe || OldDataOnly(target)))
                 {
                     s.Kind = Found.OldLayout;
                     s.Text = "Régi elrendezést találtam (a CSV-k és a programok egy mappában). Átrendezem: az adatok a data, a beállítások az appdata mappákba kerülnek; semmi nem vész el.";
@@ -242,6 +241,42 @@ namespace Telepito
             return Names.OldDownloaderFiles.Concat(Names.OldViewerFiles).Where(n => n.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
                 .Any(n => Names.IsOurs(Path.Combine(target, n)));
         }
+
+        // Régi elrendezés, amiből a programok már hiányoznak: a Letöltő mérésfájlja ÉS mellette a Letöltő saját állapota vagy beállítása.
+        // Egy WU-fejlécű CSV önmagában kevés: az bármelyik mappában (pl. Letöltések) lehet a felhasználó saját exportja.
+        static bool OldDataOnly(string target)
+        {
+            return IsObsCsv(Path.Combine(target, "idojaras_adatok.csv"))
+                && (File.Exists(Path.Combine(target, "lekerdezes_allapot.json")) || HasApiKey(Path.Combine(target, "beallitasok.ini")));
+        }
+
+        // a gyökérből a data mappába való mérésfájlok. A régi, egy mappás Megjelenítő a mellette lévő összes mérés-CSV-t olvasta, ezért ott
+        // mind átkerül; egyébként csak a Letöltő saját nevű fájljai – más CSV a felhasználóé, és a mérések közé sem keveredhet.
+        static IEnumerable<string> RootCsvs(string target, bool oldExe)
+        {
+            return Directory.GetFiles(target, "*.csv").Where(f => (oldExe || DataFiles.Contains(Path.GetFileName(f), StringComparer.OrdinalIgnoreCase)) && IsObsCsv(f));
+        }
+        static readonly string[] DataFiles = { "idojaras_adatok.csv", "napi_osszesito.csv", "pillanatnyi_allapot.csv" };
+
+        // Az app, app.uj, app.regi mappa a mienk-e: saját program van benne, vagy a telepítő jelzőfájlja (félig kibontott, ill. félig törölt mappa).
+        const string AppMark = "wstation_telepites.txt";
+        static bool OwnedApp(string dir)
+        {
+            return Names.IsOurs(Path.Combine(dir, Names.AppViewer)) || Names.IsOurs(Path.Combine(dir, Names.AppDownloader)) || File.Exists(Path.Combine(dir, AppMark));
+        }
+        static void MarkApp(string dir) { Guard.WriteAllText(Path.Combine(dir, AppMark), "WStation\r\n", new UTF8Encoding(false)); }
+
+        // egy korábbi telepítés app.uj / app.regi mappája: a mienk törlődik, az idegen más néven megmarad
+        static void ClearLeftover(string dir, Result r)
+        {
+            if (!Directory.Exists(dir)) return;
+            if (OwnedApp(dir)) { DeleteApp(dir); return; }
+            string to = dir + "_" + DateTime.Now.ToString("yyyyMMdd_HHmmss");
+            MoveDir(dir, to);
+            r.Log.Add("egy nem WStation-mappa megmaradt: " + Path.GetFileName(to));
+        }
+        // a jelzőfájl a törlés előtt kerül bele: ha a törlés félbeszakad, a maradék a következő telepítésnél is felismerhető
+        static void DeleteApp(string dir) { MarkApp(dir); Guard.DeleteDirectory(dir, true); }
 
         // a telepített fájlok jegyzéke (2.2.7.1-től): frissítéskor csak a jegyzékben szereplő leírást töröljük
         const string ManifestName = "telepitett_fajlok.txt";
@@ -384,9 +419,9 @@ namespace Telepito
                 try
                 {
                 // egy korábbi, félbeszakadt telepítés maradéka: ha a csere két lépése között állt le, a régi programok az app.regi-ben vannak
-                if (!Directory.Exists(app) && Directory.Exists(appOld)) MoveDir(appOld, app);
-                if (Directory.Exists(appNew)) Guard.DeleteDirectory(appNew, true);
-                if (Directory.Exists(appOld)) Guard.DeleteDirectory(appOld, true);
+                if (!Directory.Exists(app) && Directory.Exists(appOld) && OwnedApp(appOld)) MoveDir(appOld, app);
+                ClearLeftover(appNew, r);
+                ClearLeftover(appOld, r);
                 foreach (var f in Names.Files)
                 {
                     // a leírások a választott nyelven (docs/<kód>/…), ha van ilyen; különben magyarul
@@ -408,7 +443,7 @@ namespace Telepito
                 {
                     // pl. megtelt a lemez: a már kiírt .uj fájlok (és a félig kibontott app.uj) ne maradjanak a mappában
                     foreach (var x in plan) try { if (File.Exists(x[1])) Guard.Delete(x[1]); } catch { }
-                    try { if (Directory.Exists(appNew)) Guard.DeleteDirectory(appNew, true); } catch { }
+                    try { if (Directory.Exists(appNew) && OwnedApp(appNew)) DeleteApp(appNew); } catch { }
                     throw;
                 }
                 progress("A programfájlok cseréje...", 62);
@@ -428,7 +463,7 @@ namespace Telepito
                         if (Directory.Exists(app))
                         {
                             // egy azonos nevű, de nem a WStationtől származó mappa nem vész el: más néven megmarad
-                            appOwned = Names.IsOurs(Path.Combine(app, Names.AppViewer)) || Names.IsOurs(Path.Combine(app, Names.AppDownloader));
+                            appOwned = OwnedApp(app);
                             appKept = appOwned ? appOld : app + "_regi_" + DateTime.Now.ToString("yyyyMMdd_HHmmss");
                             MoveDir(app, appKept);   // egy futó (zárolt) program miatt itt áll meg, még minden változatlan
                         }
@@ -463,7 +498,7 @@ namespace Telepito
                     try { if (appSwapped) MoveDir(app, appNew); } catch { }
                     try { if (appKept != null && Directory.Exists(appKept) && !Directory.Exists(app)) MoveDir(appKept, app); } catch { }
                     foreach (var x in plan) try { if (File.Exists(x[1])) Guard.Delete(x[1]); } catch { }
-                    try { if (Directory.Exists(appNew)) Guard.DeleteDirectory(appNew, true); } catch { }
+                    try { if (Directory.Exists(appNew) && OwnedApp(appNew)) DeleteApp(appNew); } catch { }
                     throw;
                 }
                 finally
@@ -482,7 +517,7 @@ namespace Telepito
                 if (appKept != null)
                 {
                     if (!appOwned) r.Log.Add("egy nem WStation-mappa megmaradt: " + Path.GetFileName(appKept));
-                    else try { Guard.DeleteDirectory(appKept, true); }
+                    else try { DeleteApp(appKept); }
                         catch (Exception ex) { r.Log.Add("a korábbi programmappa nem törölhető (" + Path.GetFileName(appKept) + "): " + ex.Message); }
                 }
                 r.Log.Add("programok és leírások: " + (r.Updated ? "frissítve" : "telepítve"));
@@ -620,14 +655,14 @@ namespace Telepito
         {
             string data = Path.Combine(target, Names.Data), dlApp = Path.Combine(target, Names.DlApp), viewApp = Path.Combine(target, Names.ViewApp);
             int moved = 0;
-            foreach (var f in Directory.GetFiles(target, "*.csv"))
-                if (IsObsCsv(f)) moved += MoveSafe(f, Path.Combine(data, Path.GetFileName(f)), r);
+            bool old = ProvenOld(target);
+            foreach (var f in RootCsvs(target, old).ToList())
+                moved += MoveSafe(f, Path.Combine(data, Path.GetFileName(f)), r);
             foreach (var n in new[] { "beallitasok.ini", "lekerdezes_allapot.json", "lekerdezes_naplo.log", "lekerdezes_naplo.log.regi" })
                 moved += MoveSafe(Path.Combine(target, n), Path.Combine(dlApp, n), r);
             foreach (var n in new[] { "megjelenito.ini", "megjelenito_hiba.log", "teszt_eredmeny.txt" })
                 moved += MoveSafe(Path.Combine(target, n), Path.Combine(viewApp, n), r);
             // a régi programfájlokat (és a WebView2 DLL-eket) csak akkor tesszük félre, ha egy régi exe bizonyosan a mienk
-            bool old = ProvenOld(target);
             if (old)
             {
                 foreach (var n in Names.OldDownloaderFiles)
@@ -653,6 +688,7 @@ namespace Telepito
                 {
                     string root = Path.GetFullPath(dir).TrimEnd('\\') + "\\";
                     Guard.CreateDirectory(dir);
+                    MarkApp(dir);
                     int n = 0, total = Math.Max(1, zip.Entries.Count);
                     foreach (var e in zip.Entries)
                     {
@@ -665,6 +701,7 @@ namespace Telepito
                         using (var fs = Guard.OpenWrite(full, FileMode.CreateNew, FileAccess.Write, FileShare.None)) src.CopyTo(fs);
                         if (++n % 25 == 0) progress("A programok kibontása...", 40 + 20 * n / total);
                     }
+                    Guard.Delete(Path.Combine(dir, AppMark));   // kész: innentől a benne lévő programok azonosítják
                 }
             }
         }
@@ -707,7 +744,7 @@ namespace Telepito
             var srcData = new[] { src, Path.Combine(src, Names.Data) };
             var srcApp = new[] { src, Path.Combine(src, Names.DlApp) };
             int n = 0;
-            foreach (var name in new[] { "idojaras_adatok.csv", "napi_osszesito.csv", "pillanatnyi_allapot.csv" })
+            foreach (var name in DataFiles)
             {
                 string from = srcData.Select(d => Path.Combine(d, name)).FirstOrDefault(File.Exists);
                 if (from == null) continue;
