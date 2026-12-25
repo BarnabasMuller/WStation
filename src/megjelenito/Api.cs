@@ -39,12 +39,13 @@ namespace Idojaras
         {
             if (Interlocked.CompareExchange(ref busy, 1, 0) != 0) return;
             Status = download && L.FindDownloader() != null ? "downloading" : "loading";
-            ThreadPool.QueueUserWorkItem(_ =>
+            // saját szál: a letöltés percekig (legfeljebb 30-ig) tart, addig ne vegyen el szálat a felület kéréseitől (2.2.9)
+            new Thread(() =>
             {
                 try { if (download) RunDownloader(); }
                 catch (Exception ex) { DownloadOk = false; DownloadMessage = "A letöltő nem indítható: " + ex.Message; Interlocked.Increment(ref DownloadSerial); }
                 DoLoad();
-            });
+            }) { IsBackground = true, Name = "frissites" }.Start();
         }
 
         public static void ReloadAsync() { RefreshAsync(false); }
@@ -140,7 +141,7 @@ namespace Idojaras
                     Data = ds;
                     Message = "";
                     Status = "ready";
-                    if (!backupChecked) { backupChecked = true; System.Threading.ThreadPool.QueueUserWorkItem(_ => Api.BackupIfDue()); }
+                    if (!backupChecked) { backupChecked = true; new Thread(() => Api.BackupIfDue()) { IsBackground = true, Name = "mentes" }.Start(); }
                 }
             }
             catch (Exception ex)
@@ -158,7 +159,7 @@ namespace Idojaras
     }
     static class Api
     {
-        public const string Version = "2.2.8";
+        public const string Version = "2.2.9";
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
         delegate double Getter(int i);
 
@@ -372,7 +373,7 @@ namespace Idojaras
             if (p == null) { status = 400; return "{\"error\":\"ismeretlen mappa\"}"; }
             if (!Directory.Exists(p))
                 return "{\"error\":\"" + (what == "backup" ? "Még nincs biztonsági mentés (a Letöltő hetente készít)." : "A mappa nem létezik.") + "\"}";
-            try { Process.Start(new ProcessStartInfo("explorer.exe", "\"" + p + "\"") { UseShellExecute = true }); }
+            try { Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "\"" + p + "\"") { UseShellExecute = true }); }
             catch (Exception ex) { return "{\"error\":\"" + ex.Message.Replace("\"", "'") + "\"}"; }
             return "{\"ok\":true}";
         }

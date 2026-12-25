@@ -1681,6 +1681,7 @@
   "Egy napnál hosszabb gyakoriság csak egész napokban adható meg": "Intervalle über einen Tag nur in ganzen Tagen",
   "elem a helyére került": "Elemen an ihren Platz verschoben",
   "Elértem a futásonkénti hívási limitet": "Aufruflimit pro Lauf erreicht",
+  "Az automatikus letöltés kikapcsolva maradt, mert a visszakapcsolása nem sikerült. Kapcsold be a Megjelenítő beállításai között": "Der automatische Download ist weiterhin ausgeschaltet, weil er nicht wieder eingeschaltet werden konnte. Schalte ihn in den Einstellungen der Anzeige ein",
   "Elértem a napi hívási limitet": "Tägliches Aufruflimit erreicht",
   "elmentve a beállításfájlba": "in der Einstellungsdatei gespeichert",
   "Előzmény": "Verlauf",

@@ -1,6 +1,21 @@
 ﻿WSTATION – CHANGES
 =========================
 
+== 2.2.9 (2026-12-25) – data-safety and security fixes ==
+- If an antivirus or a cloud sync is holding the garden diary, running log, Drought tab, calibration or interface
+  settings file, the program retries and, if it still cannot read it, reports an error – it no longer overwrites it
+  with empty data.
+- A copy of a damaged data file is always kept (“…_serult.json”) before the program starts a new one.
+- One invalid setting (e.g. a tab name) can no longer stop the program from starting.
+- No old backup is deleted before a restore (it could have been the very one you selected).
+- Installer: a file of yours that was set aside earlier (.regi) is not deleted; after an interrupted installation
+  the next one turns automatic download back on, and tells you if that fails; changing the language keeps settings.
+- The Windows scheduler and Explorer are started only from the Windows folder, never a program of the same name.
+- The self-test no longer copies the API key to the temporary folder.
+- Downloader: if the computer's clock is set back, it does not wait for hours before the next request.
+- Downloader: if a background backup fails, the program exits – it could stay running unseen and block installing
+  and restoring.
+
 == 2.2.8 (2026-10-22) – bug fixes ==
 - Downloader: if an antivirus or a cloud sync is locking the state file, the Downloader retries and, if that
   still fails, only warns – the download no longer stops. An already complete yesterday is not fetched again.

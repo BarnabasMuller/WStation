@@ -32,9 +32,13 @@ namespace Kozos
         // a schtasks a konzol (OEM) kódlapján ír, magyar gépen 852
         static readonly Encoding Oem = Encoding.GetEncoding(CultureInfo.CurrentCulture.TextInfo.OEMCodePage);
 
+        // teljes útvonal: a puszta név előbb a program saját mappájában keresné, így egy odatett (pl. a Letöltések mappába letöltött)
+        // idegen schtasks.exe indulna el (2.2.9)
+        static readonly string SchTasks = System.IO.Path.Combine(Environment.SystemDirectory, "schtasks.exe");
+
         static int Run(string args, out string output)
         {
-            var psi = new ProcessStartInfo("schtasks.exe", args)
+            var psi = new ProcessStartInfo(SchTasks, args)
             {
                 UseShellExecute = false, CreateNoWindow = true,
                 RedirectStandardOutput = true, RedirectStandardError = true,

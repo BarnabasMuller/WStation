@@ -19,15 +19,12 @@ namespace Idojaras
 
         static List<Dictionary<string, object>> Read()
         {
-            try
-            {
-                if (File.Exists(FilePath))
-                {
-                    var arr = Js.DeserializeObject(File.ReadAllText(FilePath, Encoding.UTF8)) as object[];
-                    if (arr != null) return arr.OfType<Dictionary<string, object>>().ToList();
-                }
-            }
-            catch { }
+            string t = Kozos.StoreFile.Read(FilePath);   // ha most nem olvasható, kivétel: az új bejegyzés ne írja felül a régieket (2.2.9)
+            if (t == null) return new List<Dictionary<string, object>>();
+            object[] arr = null;
+            try { arr = Js.DeserializeObject(t) as object[]; } catch (Exception) { }
+            if (arr != null) return arr.OfType<Dictionary<string, object>>().ToList();
+            Kozos.StoreFile.KeepCopy(FilePath);
             return new List<Dictionary<string, object>>();
         }
 
@@ -139,7 +136,7 @@ namespace Idojaras
             err = null;
             var res = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             Dictionary<string, object> d;
-            try { d = (Dictionary<string, object>)new JavaScriptSerializer().DeserializeObject(body ?? "{}"); }
+            try { d = (Dictionary<string, object>)new JavaScriptSerializer().DeserializeObject(body ?? "{}"); if (d == null) throw new FormatException("üres kérés"); }
             catch { err = "érvénytelen kérés"; return null; }
             foreach (var kv in d)
             {
@@ -227,7 +224,7 @@ namespace Idojaras
             if (method == "POST")
             {
                 Dictionary<string, object> d;
-                try { d = (Dictionary<string, object>)new JavaScriptSerializer().DeserializeObject(body ?? "{}"); }
+                try { d = (Dictionary<string, object>)new JavaScriptSerializer().DeserializeObject(body ?? "{}"); if (d == null) throw new FormatException("üres kérés"); }
                 catch { status = 400; return "{\"error\":\"érvénytelen kérés\"}"; }
                 if (!File.Exists(ini)) { status = 400; return "{\"error\":\"Még nincs beallitasok.ini – előbb indítsd el egyszer a Letöltőt.\"}"; }
                 // olvasás és írás egy zár alatt: közben az ütemezett Letöltő nem írhat bele (15.3)

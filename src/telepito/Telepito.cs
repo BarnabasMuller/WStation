@@ -17,8 +17,8 @@ using Kozos;
 
 [assembly: AssemblyTitle("WStation – telepítő")]
 [assembly: AssemblyProduct("WStation")]
-[assembly: AssemblyVersion("2.2.8.0")]
-[assembly: AssemblyFileVersion("2.2.8.0")]
+[assembly: AssemblyVersion("2.2.9.0")]
+[assembly: AssemblyFileVersion("2.2.9.0")]
 
 namespace Telepito
 {
@@ -389,10 +389,13 @@ namespace Telepito
                     throw;
                 }
                 progress("A programfájlok cseréje...", 62);
-                bool paused = Kozos.Utemezes.Pause(true);   // közben ne induljon el az ütemezett Letöltő
+                // közben ne induljon el az ütemezett Letöltő
+                var pause = new Kozos.SchedulePause(Path.Combine(dlApp, "utemezes_szunetel.txt"), Kozos.Utemezes.Pause, System.Threading.Thread.Sleep);
+                bool resumed = true;
                 var done = new List<string[]>();
                 try
                 {
+                    pause.Begin();
                     running = RunningWaitDownloader(target, progress, 62);
                     if (running != null) throw new Exception("A(z) " + running + " közben elindult ebből a mappából. Zárd be, majd próbáld újra.");
                     foreach (var x in plan)
@@ -400,7 +403,8 @@ namespace Telepito
                         string bak = x[0] + ".regi";
                         try
                         {
-                            if (File.Exists(bak)) Guard.Delete(bak);
+                            // egy korábbi telepítéskor félretett idegen fájl lehet (lásd lent): az is megmarad, más néven (2.2.9)
+                            if (File.Exists(bak)) { if (Names.IsOurs(bak)) Guard.Delete(bak); else Guard.Move(bak, bak + "_" + DateTime.Now.ToString("yyyyMMdd_HHmmss")); }
                             // egy azonos nevű, de nem a WStationtől származó fájl (pl. a felhasználó saját README.txt-je)
                             // nem vész el: a régi példány .regi néven megmarad (a végén sem töröljük)
                             bool own = !File.Exists(x[0]) || OwnedFile(x[0], manifest, proven);
@@ -419,7 +423,11 @@ namespace Telepito
                     foreach (var x in plan) try { if (File.Exists(x[1])) Guard.Delete(x[1]); } catch { }
                     throw;
                 }
-                finally { if (paused) Kozos.Utemezes.Pause(false); }
+                finally
+                {
+                    resumed = pause.End();
+                    if (!resumed) r.Log.Add(NotResumed);
+                }
                 foreach (var x in done)
                 {
                     if (x[1] == null) continue;
@@ -504,6 +512,7 @@ namespace Telepito
                     else msg = "Automatikus letöltés: kikapcsolva.";
                 }
                 catch (Exception ex) { msg = "Az ütemezés nem sikerült: " + ex.Message; }
+                if (!resumed && scheduleMinutes < 0) msg = NotResumed;
                 r.ScheduleMessage = msg;
 
                 Guard.WriteAllText(Path.Combine(viewApp, "verzio.txt"), VersionText(Me) + "\r\n" + DateTime.Now.ToString("yyyy-MM-dd HH:mm") + "\r\n", Encoding.UTF8);
@@ -520,6 +529,8 @@ namespace Telepito
             catch (Exception ex) { r.Error = ex.Message; }
             return r;
         }
+
+        const string NotResumed = "Az automatikus letöltés kikapcsolva maradt, mert a visszakapcsolása nem sikerült. Kapcsold be a Megjelenítő beállításai között.";
 
         static void BackupSettings(string appDir, Result r)
         {
@@ -655,7 +666,8 @@ namespace Telepito
                 var js = new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = int.MaxValue };
                 string dir = Path.Combine(target, Names.ViewApp), ui = Path.Combine(dir, "felulet.json");
                 Dictionary<string, object> d = null;
-                if (File.Exists(ui)) try { d = js.DeserializeObject(File.ReadAllText(ui, Encoding.UTF8)) as Dictionary<string, object>; } catch { }
+                string t = Kozos.StoreFile.Read(ui);   // ha most nem olvasható, a nyelv nem mentődik – de a beállítások megmaradnak (2.2.9)
+                if (t != null) { try { d = js.DeserializeObject(t) as Dictionary<string, object>; } catch { } if (d == null) Kozos.StoreFile.KeepCopy(ui); }
                 if (d == null) d = new Dictionary<string, object>();
                 if (code != "hu" || d.ContainsKey("lang"))
                 {

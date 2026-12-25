@@ -238,11 +238,15 @@ function sanitizeUi() {
   arr.forEach(k => { if (k in UI && !Array.isArray(UI[k])) delete UI[k]; });
   str.forEach(k => { if (k in UI && (typeof UI[k] !== 'string' || UI[k].length > 80)) delete UI[k]; });
   numk.forEach(k => { if (k in UI && (typeof UI[k] !== 'number' || !isFinite(UI[k]))) delete UI[k]; });
+  if (UI.tab && !/^[a-z]+$/.test(UI.tab)) delete UI.tab;   // a fülnév kiválasztóba kerül: egy idézőjel az egész indulást megakasztaná (2.2.9)
+  if (UI.lastOpen < 0 || UI.lastOpen > 8e15) delete UI.lastOpen;   // ezen túl nincs érvényes dátum
+  if (UI.stat && UI.stat.ranges) { if (Array.isArray(UI.stat.ranges)) UI.stat.ranges = UI.stat.ranges.filter(r => r && typeof r === 'object'); else delete UI.stat.ranges; }
   if (UI.lang && !/^[a-z]{2,3}(-[A-Za-z]{2})?$/.test(UI.lang)) delete UI.lang;
   if (UI.formulas) UI.formulas = UI.formulas.filter(f => f && typeof f === 'object' && typeof f.expr === 'string' && typeof f.name === 'string');
 }
 let uiTimer = 0;
-function saveUi() { clearTimeout(uiTimer); uiTimer = setTimeout(() => post('/api/ui', UI).catch(e => toast('A beállítás nem menthető: ' + e.message)), 300); }
+let uiLost = false;   // a mentett beállítások most nem olvashatók: az alapértékek ne írják felül őket (2.2.9)
+function saveUi() { clearTimeout(uiTimer); if (uiLost) return; uiTimer = setTimeout(() => post('/api/ui', UI).catch(e => toast('A beállítás nem menthető: ' + e.message)), 300); }
 
 let META = null, TODAY = null, BASE = null, DETAIL = null, chart = null;
 let hideSuspect = false, detailToken = 0, currentRange = '7d', span = 7 * D;
@@ -959,14 +963,14 @@ document.addEventListener('click', e => {
 });
 
 async function init() {
-  try { UI = await api('/api/ui'); } catch (e) { UI = {}; }
+  try { UI = await api('/api/ui'); } catch (e) { UI = {}; uiLost = true; toast(e.message); }
   if (typeof UI !== 'object' || UI === null || Array.isArray(UI)) UI = {};
   sanitizeUi();
   if (UI.windUnit && !(UI.units && UI.units.wind)) { UI.units = Object.assign({}, UI.units || {}, { wind: UI.windUnit }); delete UI.windUnit; }
   if (typeof markOpen === 'function') markOpen();
   applyTheme(); applyFont(); applyLang().then(() => { if (lang() !== 'hu' && META) refreshView(); });
   syncWindUnitButtons(); syncUnitButtons();
-  showTab(UI.tab || 'attekintes', false);
+  try { showTab(UI.tab || 'attekintes', false); } catch (e) { console.error(e); }   // egy fül hibája miatt ne maradjon el az adatok betöltése
   start();
   loadSchedule();
   checkUpdate();

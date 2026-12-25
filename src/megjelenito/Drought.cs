@@ -167,13 +167,15 @@ namespace Idojaras
             lock (Lock)
             {
                 if (cached != null) return cached;
+                string t = Kozos.StoreFile.Read(FilePath);   // ha most nem olvasható, hiba: az alapértékek mentése törölné a locsolási naplót (2.2.9)
                 try
                 {
-                    if (File.Exists(FilePath))
+                    if (t != null)
                     {
-                        cached = Js.Deserialize<DConfig>(File.ReadAllText(FilePath, Encoding.UTF8));
-                        Normalize(cached);
-                        var rep = Repair(cached);
+                        var c = Js.Deserialize<DConfig>(t);
+                        Normalize(c);
+                        var rep = Repair(c);
+                        cached = c;
                         if (rep.Count > 0)
                         {
                             Program.Log("A szarazsag.json hibás értékeket tartalmazott, ezek az alapértékre álltak: " + string.Join("; ", rep));
@@ -186,7 +188,7 @@ namespace Idojaras
                 catch (Exception ex)
                 {
                     Program.Log("A szarazsag.json sérült, félreteszem és alapértékekkel indulok: " + ex.Message);
-                    try { Guard.Move(FilePath, FilePath + ".hibas_" + DateTime.Now.ToString("yyyyMMdd_HHmmss")); } catch { }
+                    Guard.Move(FilePath, FilePath + ".hibas_" + DateTime.Now.ToString("yyyyMMdd_HHmmss"));   // ha nem megy, hiba: a következő mentés felülírná
                 }
                 cached = DConfig.Defaults();
                 return cached;

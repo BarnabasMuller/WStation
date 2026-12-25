@@ -14,8 +14,8 @@ using System.Web.Script.Serialization;
 
 [assembly: System.Reflection.AssemblyTitle("Weather Underground PWS adatletolto")]
 [assembly: System.Reflection.AssemblyProduct("WStation – Letöltő")]
-[assembly: System.Reflection.AssemblyVersion("2.2.8.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.2.8.0")]
+[assembly: System.Reflection.AssemblyVersion("2.2.9.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.2.9.0")]
 
 namespace WuLetolto
 {
@@ -867,8 +867,9 @@ MetarKod=LHBP
             {
                 if (lastCall != DateTime.MinValue)
                 {
-                    int wait = Cfg.CallDelayMs - (int)(DateTime.UtcNow - lastCall).TotalMilliseconds;
-                    if (wait > 0) Thread.Sleep(wait);
+                    // legfeljebb egy szünetnyi: ha közben visszaállították az órát, ne várjon órákig (2.2.9)
+                    double wait = Math.Min(Cfg.CallDelayMs, Cfg.CallDelayMs - (DateTime.UtcNow - lastCall).TotalMilliseconds);
+                    if (wait >= 1) Thread.Sleep((int)wait);
                 }
                 lastCall = DateTime.UtcNow;
 
@@ -972,7 +973,9 @@ MetarKod=LHBP
         {
             bool noWait = args.Any(a => a.Equals("--nowait", StringComparison.OrdinalIgnoreCase)
                                      || a.Equals("/nowait", StringComparison.OrdinalIgnoreCase)
-                                     || a.Equals("--csendes", StringComparison.OrdinalIgnoreCase));
+                                     || a.Equals("--csendes", StringComparison.OrdinalIgnoreCase)
+                                     // a Megjelenítő ablak nélkül indítja: hiba után sem várhat Enterre, mert a láthatatlan program örökké futna (2.2.9)
+                                     || a.Equals("--mentes", StringComparison.OrdinalIgnoreCase));
             // A program ablak nélküli (winexe), így ütemezve nem villan fel konzolablak.
             // Dupla kattintásra (kérdezhet, kiírja a haladást) saját konzolablakot nyit;
             // parancssorból indítva a meglévő konzolra ír; a Megjelenítő átirányított kimenetét megtartja.
@@ -1025,6 +1028,8 @@ MetarKod=LHBP
                     if (ini.TryGetValue("MentesNaponta", out v) && int.TryParse(v, out n)) Cfg.BackupDays = Math.Max(0, n);
                     if (ini.TryGetValue("MentesekSzama", out v) && int.TryParse(v, out n)) Cfg.BackupKeep = Math.Min(52, Math.Max(1, n));
                     bool force = args.Any(a => a.Equals("--most", StringComparison.OrdinalIgnoreCase));
+                    // visszaállítás előtt régi mentést nem töröl: a legrégebbi épp az lehet, amelyikből visszaállítunk (a következő rendes mentés forgat, 2.2.9)
+                    if (args.Any(a => a.Equals("--megtart", StringComparison.OrdinalIgnoreCase))) Cfg.BackupKeep = int.MaxValue;
                     Backup.Weekly(appDir, dataDir, force);
                     return 0;
                 }
@@ -1750,6 +1755,8 @@ MetarKod=LHBP
             string name = Path.Combine(dir, "mentes_" + DateTime.Now.ToString("yyyy-MM-dd_HHmmss", CultureInfo.InvariantCulture) + ".zip");
             string tmp = name + ".tmp";
             string baseDir = Path.GetDirectoryName(dataDir.TrimEnd('\\'));
+            try
+            {
             using (var fs = Guard.OpenWrite(tmp, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
             using (var zip = new System.IO.Compression.ZipArchive(fs, System.IO.Compression.ZipArchiveMode.Create))
             {
@@ -1767,6 +1774,8 @@ MetarKod=LHBP
                         foreach (var f in Directory.GetFiles(p)) Add(zip, f, Path.GetFileName(viewApp) + "/" + sub + "/" + Path.GetFileName(f));
                 }
             }
+            }
+            catch { try { Guard.Delete(tmp); } catch { } throw; }   // a félkész mentés ne maradjon ott
             Guard.Move(tmp, name);
             zips = new DirectoryInfo(dir).GetFiles("mentes_*.zip").OrderBy(f => f.LastWriteTimeUtc).ToList();
             while (zips.Count > Cfg.BackupKeep) { Guard.Delete(zips[0].FullName); zips.RemoveAt(0); }
