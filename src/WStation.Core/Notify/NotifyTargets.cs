@@ -47,7 +47,31 @@ namespace WStation.Core
             foreach (var c in Channels(Load()))
             {
                 if (Interlocked.Increment(ref queued) > MaxQueue) { Interlocked.Decrement(ref queued); Log("Értesítés (" + c.Id + "): túl sok várakozó üzenet, ez kimarad."); continue; }
-                ThreadPool.QueueUserWorkItem(_ => { try { Deliver(c, title, text, 0); } finally { Interlocked.Decrement(ref queued); } });
+                Enqueue(c.Id, () => Deliver(c, title, text, 0));
+            }
+        }
+
+        // csatornánként egy saját szál, sorban: egy elérhetetlen kiszolgáló (30 mp várakozás üzenetenként) ne foglalja le a kiszolgáló közös szálait
+        readonly Dictionary<string, Queue<Action>> queues = new Dictionary<string, Queue<Action>>();
+        void Enqueue(string id, Action a)
+        {
+            lock (queues)
+            {
+                Queue<Action> q;
+                if (queues.TryGetValue(id, out q)) { q.Enqueue(a); return; }
+                q = queues[id] = new Queue<Action>(); q.Enqueue(a);
+                new Thread(() => Drain(id, q)) { IsBackground = true, Name = "ertesites-" + id }.Start();
+            }
+        }
+        void Drain(string id, Queue<Action> q)
+        {
+            while (true)
+            {
+                Action a;
+                lock (queues) { if (q.Count == 0) { queues.Remove(id); return; } a = q.Dequeue(); }
+                try { if (!stop.IsCancellationRequested) a(); }
+                catch (Exception ex) { Log("Értesítés (" + id + "): " + ex); }
+                finally { Interlocked.Decrement(ref queued); }
             }
         }
 
@@ -58,7 +82,7 @@ namespace WStation.Core
             if (attempt >= retry.Length) { Log("Értesítés (" + c.Id + ") nem ment el: " + err); return; }
             // a várakozás nem foglal szálat
             Interlocked.Increment(ref queued);
-            System.Threading.Tasks.Task.Delay(retry[attempt], stop.Token).ContinueWith(t => { try { if (!t.IsCanceled) Deliver(c, title, text, attempt + 1); } finally { Interlocked.Decrement(ref queued); } }, System.Threading.Tasks.TaskScheduler.Default);
+            System.Threading.Tasks.Task.Delay(retry[attempt], stop.Token).ContinueWith(t => { if (t.IsCanceled) Interlocked.Decrement(ref queued); else Enqueue(c.Id, () => Deliver(c, title, text, attempt + 1)); }, System.Threading.Tasks.TaskScheduler.Default);
         }
 
         string Try(INotifyChannel c, string title, string text)

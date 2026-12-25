@@ -1,0 +1,77 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text;
+using WStation.Core;
+using WStation.Core.Common;
+using WStation.Core.Download;
+using Xunit;
+
+namespace WStation.Tests
+{
+    /// <summary>A kézzel írt adatok nem veszhetnek el attól, hogy egy fájlt épp más program fog, vagy hogy megsérült.</summary>
+    public class AdatvedelemTests
+    {
+        static WorkspaceContext Ws()
+        {
+            var l = Layout.For(TesztKornyezet.UjMappa("adatvedelem")); l.Ensure(); Directory.CreateDirectory(l.DlApp);
+            return new WorkspaceContext(l) { backupChecked = true };
+        }
+        static string Ir(WorkspaceContext ws, string nev, string t) { string p = Path.Combine(ws.L.App, nev); File.WriteAllText(p, t); return p; }
+        static FileStream Fog(string p) => new(p, FileMode.Open, FileAccess.Read, FileShare.None);
+        const string Egy = "[{\"date\":\"2026-05-01\",\"text\":\"metszés\"}]";
+
+        [Fact]
+        public void Foglalt_fajl_nem_szamit_uresnek()
+        {
+            var ws = Ws(); int st;
+            using (Ctx.Enter(ws))
+            {
+                using (Fog(Ir(ws, "naplo.json", Egy))) Assert.Throws<IOException>(() => JsonStore.Handle("naplo", "GET", null!, out st));
+                Assert.Equal(Egy, JsonStore.Handle("naplo", "GET", null!, out st));
+                using (Fog(Ir(ws, "felulet.json", "{\"theme\":\"dark\"}"))) Assert.Throws<IOException>(() => UiSettings.Handle("GET", null!, Role.Admin, out st));
+
+                var c = DConfig.Defaults(); c.log.Add(new DIrrigation { date = "2026-05-01", amount = 12 }); DroughtStore.Save(c); ws.DroughtCached = null;
+                string p = Path.Combine(ws.L.App, "szarazsag.json"), elott = File.ReadAllText(p);
+                using (Fog(p)) Assert.Throws<IOException>(() => DroughtStore.Get());
+                Assert.Equal(elott, File.ReadAllText(p)); Assert.Equal(12, Assert.Single(DroughtStore.Get().log).amount);
+
+                ChangeLog.Add("a", "k", "1", "2", null!); string v = Path.Combine(ws.L.App, "valtozasnaplo.json");
+                using (Fog(v)) ChangeLog.Add("a", "k2", "1", "2", null!);
+                ChangeLog.Add("a", "k3", "1", "2", null!);
+                Assert.Contains("\"k\"", File.ReadAllText(v));
+            }
+        }
+
+        [Fact]
+        public void Serult_fajlrol_minden_valtozat_masolata_megmarad()
+        {
+            var ws = Ws(); int st;
+            string[] Masolat(string s) => Directory.GetFiles(ws.L.App, s).Select(File.ReadAllText).OrderBy(x => x, StringComparer.Ordinal).ToArray();
+            using (Ctx.Enter(ws))
+            {
+                foreach (var t in new[] { "[{\"a", "[{\"b" }) { Ir(ws, "naplo.json", t); for (int i = 0; i < 2; i++) Assert.Equal("[]", JsonStore.Handle("naplo", "GET", null!, out st)); }
+                Assert.Equal(new[] { "[{\"a", "[{\"b" }, Masolat("naplo_serult*.json"));
+                string hibas = "[{\"date\":\"2026-05-01\"},{\"date\":\"tegnap\",\"text\":\"kézzel írt\"}]";
+                Ir(ws, "naplo.json", hibas); Assert.DoesNotContain("tegnap", JsonStore.Handle("naplo", "GET", null!, out st)); Assert.Contains(hibas, Masolat("naplo_serult*.json"));
+                Ir(ws, "felulet.json", "{x"); Assert.Equal("{}", UiSettings.Handle("GET", null!, Role.Admin, out st)); Assert.Equal(new[] { "{x" }, Masolat("felulet_serult*.json"));
+                Ir(ws, "valtozasnaplo.json", "[x"); ChangeLog.Add("a", "k", "1", "2", null!); Assert.Equal(new[] { "[x" }, Masolat("valtozasnaplo_serult*.json"));
+            }
+        }
+
+        [Fact]
+        public void A_visszaallitas_nem_torli_a_kivalasztott_mentest()
+        {
+            var ws = Ws();
+            File.WriteAllText(ws.L.DlIni, "ApiKey=TITKOSKULCS000000000000000000001\r\nStationId=ITESZT1\r\nMentesekSzama=1\r\n", new UTF8Encoding(true));
+            File.WriteAllText(Path.Combine(ws.L.Data, "idojaras_adatok.csv"), "epoch;temp\r\n1;2,5\r\n");
+            using (Ctx.Enter(ws))
+            {
+                Assert.Equal(0, UpdateJob.Backup(true).Code); string zip = BackupService.Latest().FullName;
+                File.WriteAllText(Path.Combine(ws.L.Data, "idojaras_adatok.csv"), "epoch;temp\r\n9;9\r\n");
+                Assert.Contains("restored", BackupService.RestoreFrom(zip));
+                Assert.True(File.Exists(zip)); Assert.Equal(2, Directory.GetFiles(BackupService.Dir, "mentes_*.zip").Length);
+            }
+        }
+    }
+}

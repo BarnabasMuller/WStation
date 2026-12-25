@@ -439,7 +439,8 @@ namespace Telepito
                         string bak = x[0] + ".regi";
                         try
                         {
-                            if (File.Exists(bak)) Guard.Delete(bak);
+                            // egy korábbi telepítéskor félretett idegen fájl lehet (lásd lent): az is megmarad, más néven
+                            if (File.Exists(bak)) { if (Names.IsOurs(bak)) Guard.Delete(bak); else Guard.Move(bak, bak + "_" + DateTime.Now.ToString("yyyyMMdd_HHmmss")); }
                             // egy azonos nevű, de nem a WStationtől származó fájl (pl. a felhasználó saját README.txt-je)
                             // nem vész el: a régi példány .regi néven megmarad (a végén sem töröljük)
                             bool own = !File.Exists(x[0]) || OwnedFile(x[0], manifest, proven);

@@ -169,13 +169,15 @@ namespace WStation.Core
             lock (Lock)
             {
                 if (cached != null) return cached;
+                string t = StoreFile.Read(FilePath);   // ha most nem olvasható, hiba: az alapértékek mentése törölné a locsolási naplót
                 try
                 {
-                    if (File.Exists(FilePath))
+                    if (t != null)
                     {
-                        cached = Json.Deserialize<DConfig>(File.ReadAllText(FilePath, Encoding.UTF8));
-                        Normalize(cached);
-                        var rep = Repair(cached);
+                        var c = Json.Deserialize<DConfig>(t);
+                        Normalize(c);
+                        var rep = Repair(c);
+                        cached = c;
                         if (rep.Count > 0)
                         {
                             AppState.Log("A szarazsag.json hibás értékeket tartalmazott, ezek az alapértékre álltak: " + string.Join("; ", rep));
@@ -188,7 +190,7 @@ namespace WStation.Core
                 catch (Exception ex)
                 {
                     AppState.Log("A szarazsag.json sérült, félreteszem és alapértékekkel indulok: " + ex.Message);
-                    try { Guard.Move(FilePath, FilePath + ".hibas_" + Clock.Now.ToString("yyyyMMdd_HHmmss")); } catch { }
+                    Guard.Move(FilePath, FilePath + ".hibas_" + Clock.Now.ToString("yyyyMMdd_HHmmss"));   // ha nem megy, hiba: a következő mentés felülírná
                 }
                 cached = DConfig.Defaults();
                 return cached;
