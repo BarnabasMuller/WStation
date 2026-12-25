@@ -14,6 +14,8 @@
   con el mismo nombre.
 - La autoprueba ya no copia la clave de API a la carpeta temporal.
 - Descargador: si se atrasa el reloj del equipo, no espera horas antes de la siguiente petición.
+- Descargador: si falla una copia de seguridad en segundo plano, el programa se cierra; antes podía quedar en
+  marcha sin verse y bloquear la instalación y la restauración.
 
 == 2.2.8 (2026-10-22) – correcciones ==
 - Descargador: si un antivirus o una sincronización en la nube bloquea el archivo de estado, el Descargador lo

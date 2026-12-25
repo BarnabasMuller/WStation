@@ -973,7 +973,9 @@ MetarKod=LHBP
         {
             bool noWait = args.Any(a => a.Equals("--nowait", StringComparison.OrdinalIgnoreCase)
                                      || a.Equals("/nowait", StringComparison.OrdinalIgnoreCase)
-                                     || a.Equals("--csendes", StringComparison.OrdinalIgnoreCase));
+                                     || a.Equals("--csendes", StringComparison.OrdinalIgnoreCase)
+                                     // a Megjelenítő ablak nélkül indítja: hiba után sem várhat Enterre, mert a láthatatlan program örökké futna (2.2.9)
+                                     || a.Equals("--mentes", StringComparison.OrdinalIgnoreCase));
             // A program ablak nélküli (winexe), így ütemezve nem villan fel konzolablak.
             // Dupla kattintásra (kérdezhet, kiírja a haladást) saját konzolablakot nyit;
             // parancssorból indítva a meglévő konzolra ír; a Megjelenítő átirányított kimenetét megtartja.
@@ -1753,6 +1755,8 @@ MetarKod=LHBP
             string name = Path.Combine(dir, "mentes_" + DateTime.Now.ToString("yyyy-MM-dd_HHmmss", CultureInfo.InvariantCulture) + ".zip");
             string tmp = name + ".tmp";
             string baseDir = Path.GetDirectoryName(dataDir.TrimEnd('\\'));
+            try
+            {
             using (var fs = Guard.OpenWrite(tmp, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
             using (var zip = new System.IO.Compression.ZipArchive(fs, System.IO.Compression.ZipArchiveMode.Create))
             {
@@ -1770,6 +1774,8 @@ MetarKod=LHBP
                         foreach (var f in Directory.GetFiles(p)) Add(zip, f, Path.GetFileName(viewApp) + "/" + sub + "/" + Path.GetFileName(f));
                 }
             }
+            }
+            catch { try { Guard.Delete(tmp); } catch { } throw; }   // a félkész mentés ne maradjon ott
             Guard.Move(tmp, name);
             zips = new DirectoryInfo(dir).GetFiles("mentes_*.zip").OrderBy(f => f.LastWriteTimeUtc).ToList();
             while (zips.Count > Cfg.BackupKeep) { Guard.Delete(zips[0].FullName); zips.RemoveAt(0); }

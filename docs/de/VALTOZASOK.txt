@@ -15,6 +15,8 @@
   fremdes Programm.
 - Der Selbsttest kopiert den API-Schlüssel nicht mehr in den temporären Ordner.
 - Downloader: Wird die Uhr des Computers zurückgestellt, wartet er nicht stundenlang vor der nächsten Anfrage.
+- Downloader: Schlägt eine Sicherung im Hintergrund fehl, beendet sich das Programm – bisher konnte es unsichtbar
+  weiterlaufen und Installation und Wiederherstellung blockieren.
 
 == 2.2.8 (2026-10-22) – Fehlerkorrekturen ==
 - Downloader: Sperrt ein Virenscanner oder eine Cloud-Synchronisation gerade die Statusdatei, versucht es der

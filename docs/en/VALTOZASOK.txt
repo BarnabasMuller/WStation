@@ -13,6 +13,8 @@
 - The Windows scheduler and Explorer are started only from the Windows folder, never a program of the same name.
 - The self-test no longer copies the API key to the temporary folder.
 - Downloader: if the computer's clock is set back, it does not wait for hours before the next request.
+- Downloader: if a background backup fails, the program exits – it could stay running unseen and block installing
+  and restoring.
 
 == 2.2.8 (2026-10-22) – bug fixes ==
 - Downloader: if an antivirus or a cloud sync is locking the state file, the Downloader retries and, if that
