@@ -222,6 +222,8 @@ namespace WStation.Tests
             string en = Langs.T(k.Split('|')[1], "en"); Assert.Equal("Age of the last reading: 5 hours. Check the station's power and internet connection.", en);
             Assert.Empty(Ellenoriz(most, most.AddHours(-5), "RiasztasFagy=false;RiasztasNincsAdat=true;NincsAdatOra=6"));
             Assert.Empty(Ellenoriz(most, most.AddHours(-1), "RiasztasFagy=false;RiasztasNincsAdat=true"));
+            // a hívási keret miatt félbemaradt letöltés nem az állomás hibája
+            Assert.Empty(Ellenoriz(most, most.AddHours(-5), "RiasztasFagy=false;RiasztasNincsAdat=true;MaxCallsPerRun=2"));
         }
 
         [Fact]
