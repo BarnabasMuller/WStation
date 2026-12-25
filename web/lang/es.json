@@ -1681,6 +1681,7 @@
   "Egy napnál hosszabb gyakoriság csak egész napokban adható meg": "Los intervalos de más de un día solo en días enteros",
   "elem a helyére került": "elementos colocados en su sitio",
   "Elértem a futásonkénti hívási limitet": "Se alcanzó el límite de llamadas por ejecución",
+  "Az automatikus letöltés kikapcsolva maradt, mert a visszakapcsolása nem sikerült. Kapcsold be a Megjelenítő beállításai között": "La descarga automática sigue desactivada porque no se pudo volver a activar. Actívala en los ajustes del Visor",
   "Elértem a napi hívási limitet": "Se alcanzó el límite diario de llamadas",
   "elmentve a beállításfájlba": "guardado en el archivo de ajustes",
   "Előzmény": "Historial",

@@ -32,7 +32,7 @@ namespace Idojaras
         {
             Line("WStation – önteszt, " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", Inv));
             Line("Programmappa: " + src.Base);
-            string tmp = Path.Combine(Path.GetTempPath(), "BudaorsIdojarasTeszt");
+            string tmp = Path.Combine(Path.GetTempPath(), "WStationOnteszt_" + Guid.NewGuid().ToString("N"));
             Guard.SetRoot(tmp);   // a teszt csak a saját ideiglenes mappájába írhat
             try
             {
@@ -47,7 +47,8 @@ namespace Idojaras
                 var a = Layout.For(Path.Combine(tmp, "A"));
                 a.Ensure(); Directory.CreateDirectory(a.DlApp);
                 foreach (var f in csvs) File.Copy(f, Path.Combine(a.Data, Path.GetFileName(f)));
-                if (File.Exists(srcIni)) File.Copy(srcIni, a.DlIni);
+                if (File.Exists(srcIni))   // a valódi API-kulcs nem kerül az ideiglenes mappába (megszakított önteszt után ott maradna)
+                    File.WriteAllLines(a.DlIni, File.ReadAllLines(srcIni).Select(l => System.Text.RegularExpressions.Regex.Replace(l, @"^([\s;#]*ApiKey\s*=).*", "$1ONTESZT000000000000", System.Text.RegularExpressions.RegexOptions.IgnoreCase)), new UTF8Encoding(true));
 
                 var s = Settings.Load(a);
                 var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -371,6 +372,33 @@ namespace Idojaras
                 var kept = Settings.ReadIni(bak); string v1, v2, v3, v4;
                 kept.TryGetValue("ApiKey", out v1); kept.TryGetValue("StationId", out v2); kept.TryGetValue("ApiBaseUrl", out v3); kept.TryGetValue("MentesNaponta", out v4);
                 Ok(v1 == "JELENLEGI" && v2 == "ALLOMAS1" && v3 == null && v4 == "3", "Visszaállítás: a mostani API-kulcs és állomás marad, idegen ApiBaseUrl nem jön át (2.2.7.1)", v1 + " / " + v2 + " / " + (v3 ?? "–") + " / " + v4);
+
+                // --- foglalt vagy sérült fájl: a kézzel írt adat nem veszhet el (2.2.9)
+                string busyBad = ""; int bs;
+                Guard.CreateDirectory(a.App);
+                foreach (var x in new[] { new[] { "naplo.json", "/api/store/naplo" }, new[] { "futas.json", "/api/store/futas" }, new[] { "felulet.json", "/api/ui" }, new[] { "valtozasnaplo.json", "/api/changelog" }, new[] { "kalibracio.json", "/api/calib" } })
+                {
+                    string f = Path.Combine(a.App, x[0]), kept0 = File.Exists(f) ? File.ReadAllText(f) : null, bad = "[{\"id\":\"d1\",";
+                    File.WriteAllText(f, bad);
+                    using (new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.None))
+                    {
+                        bool threw = false;
+                        try { Api.Handle(x[1], new NameValueCollection(), "GET", null, out bs); } catch (IOException) { threw = true; }
+                        if (!threw) busyBad += x[0] + " foglalt; ";
+                    }
+                    Api.Handle(x[1], new NameValueCollection(), "GET", null, out bs);
+                    string copy = Path.Combine(a.App, Path.GetFileNameWithoutExtension(x[0]) + "_serult.json");
+                    if (!File.Exists(copy) || File.ReadAllText(copy) != bad) busyBad += x[0] + " másolat; ";
+                    if (kept0 != null) File.WriteAllText(f, kept0); else File.Delete(f);
+                }
+                Ok(busyBad == "", "Foglalt fájl nem számít üresnek, a sérültről másolat marad (2.2.9)", busyBad);
+
+                int taskOn = 1; string mk = Path.Combine(tmp, "szunet.txt");   // taskOn: a feladat be van-e kapcsolva
+                Func<bool, bool> sch = p => { if (p) { bool was = taskOn == 1; taskOn = 0; return was; } taskOn = 1; return true; };
+                var p1 = new Kozos.SchedulePause(mk, sch, ms => { }); p1.Begin(); bool mid = taskOn == 0 && File.Exists(mk);   // itt „meghal” a telepítő
+                var p2 = new Kozos.SchedulePause(mk, sch, ms => { }); p2.Begin(); bool back = p2.End() && taskOn == 1 && !File.Exists(mk);
+                taskOn = 0; var p3 = new Kozos.SchedulePause(mk, sch, ms => { }); p3.Begin(); p3.End(); bool user = taskOn == 0 && !File.Exists(mk);
+                Ok(mid && back && user, "Félbeszakadt telepítés után az ütemezés visszakapcsol, a felhasználó által kikapcsolt nem (2.2.9)", mid + " / " + back + " / " + user);
 
                 // a helyi API csak a munkamenet-azonosítóval (cookie) válaszol (2.2.7.2)
                 var srv = new Server();

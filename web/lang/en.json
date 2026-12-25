@@ -1681,6 +1681,7 @@
   "Egy napnál hosszabb gyakoriság csak egész napokban adható meg": "Intervals longer than a day can only be given in whole days",
   "elem a helyére került": "items moved into place",
   "Elértem a futásonkénti hívási limitet": "Reached the per-run call limit",
+  "Az automatikus letöltés kikapcsolva maradt, mert a visszakapcsolása nem sikerült. Kapcsold be a Megjelenítő beállításai között": "Automatic download is still turned off because it could not be turned back on. Turn it on in the Viewer settings",
   "Elértem a napi hívási limitet": "Reached the daily call limit",
   "elmentve a beállításfájlba": "saved in the settings file",
   "Előzmény": "History",

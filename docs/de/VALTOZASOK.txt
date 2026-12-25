@@ -1,6 +1,21 @@
 ﻿WSTATION – ÄNDERUNGEN
 ===========================
 
+== 2.2.9 (2026-12-25) – Korrekturen für Datenschutz und Sicherheit ==
+- Hält ein Virenscanner oder eine Cloud-Synchronisation gerade die Datei des Gartentagebuchs, des Lauftagebuchs,
+  des Dürre-Tabs, der Kalibrierung oder der Oberfläche fest, versucht es das Programm erneut und meldet sonst einen
+  Fehler – die Datei wird nicht mehr leer überschrieben.
+- Von einer beschädigten Datendatei bleibt immer eine Kopie („…_serult.json“), bevor eine neue begonnen wird.
+- Eine fehlerhafte Einstellung (z. B. ein Tab-Name) verhindert den Programmstart nicht mehr.
+- Vor einer Wiederherstellung wird keine alte Sicherung gelöscht (es konnte gerade die ausgewählte sein).
+- Installer: Eine früher beiseitegelegte eigene Datei (.regi) wird nicht gelöscht; nach einer abgebrochenen
+  Installation schaltet die nächste den automatischen Download wieder ein und meldet, falls das nicht klappt; ein
+  Sprachwechsel löscht die Einstellungen nicht.
+- Die Windows-Aufgabenplanung und der Explorer werden nur aus dem Windows-Ordner gestartet, nie ein gleichnamiges
+  fremdes Programm.
+- Der Selbsttest kopiert den API-Schlüssel nicht mehr in den temporären Ordner.
+- Downloader: Wird die Uhr des Computers zurückgestellt, wartet er nicht stundenlang vor der nächsten Anfrage.
+
 == 2.2.8 (2026-10-22) – Fehlerkorrekturen ==
 - Downloader: Sperrt ein Virenscanner oder eine Cloud-Synchronisation gerade die Statusdatei, versucht es der
   Downloader erneut und warnt nur, wenn es weiterhin nicht klappt – der Download bricht nicht mehr ab. Ein

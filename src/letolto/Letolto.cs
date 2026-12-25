@@ -14,8 +14,8 @@ using System.Web.Script.Serialization;
 
 [assembly: System.Reflection.AssemblyTitle("Weather Underground PWS adatletolto")]
 [assembly: System.Reflection.AssemblyProduct("WStation – Letöltő")]
-[assembly: System.Reflection.AssemblyVersion("2.2.8.0")]
-[assembly: System.Reflection.AssemblyFileVersion("2.2.8.0")]
+[assembly: System.Reflection.AssemblyVersion("2.2.9.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.2.9.0")]
 
 namespace WuLetolto
 {
@@ -867,8 +867,9 @@ MetarKod=LHBP
             {
                 if (lastCall != DateTime.MinValue)
                 {
-                    int wait = Cfg.CallDelayMs - (int)(DateTime.UtcNow - lastCall).TotalMilliseconds;
-                    if (wait > 0) Thread.Sleep(wait);
+                    // legfeljebb egy szünetnyi: ha közben visszaállították az órát, ne várjon órákig (2.2.9)
+                    double wait = Math.Min(Cfg.CallDelayMs, Cfg.CallDelayMs - (DateTime.UtcNow - lastCall).TotalMilliseconds);
+                    if (wait >= 1) Thread.Sleep((int)wait);
                 }
                 lastCall = DateTime.UtcNow;
 
@@ -1025,6 +1026,8 @@ MetarKod=LHBP
                     if (ini.TryGetValue("MentesNaponta", out v) && int.TryParse(v, out n)) Cfg.BackupDays = Math.Max(0, n);
                     if (ini.TryGetValue("MentesekSzama", out v) && int.TryParse(v, out n)) Cfg.BackupKeep = Math.Min(52, Math.Max(1, n));
                     bool force = args.Any(a => a.Equals("--most", StringComparison.OrdinalIgnoreCase));
+                    // visszaállítás előtt régi mentést nem töröl: a legrégebbi épp az lehet, amelyikből visszaállítunk (a következő rendes mentés forgat, 2.2.9)
+                    if (args.Any(a => a.Equals("--megtart", StringComparison.OrdinalIgnoreCase))) Cfg.BackupKeep = int.MaxValue;
                     Backup.Weekly(appDir, dataDir, force);
                     return 0;
                 }

@@ -1,6 +1,18 @@
 ﻿WSTATION – VÁLTOZÁSOK
 ==============================
 
+== 2.2.9 (2026-12-25) – adatvédelmi és biztonsági javítások ==
+- Ha egy vírusirtó vagy felhőszinkron épp fogja a kerti napló, a futónapló, a Szárazság fül, a kalibráció vagy a
+  felület beállításfájlját, a program újrapróbálja, és ha így sem olvasható, hibát jelez – nem írja felül üresen.
+- Sérült adatfájlról minden esetben másolat marad („…_serult.json”), mielőtt a program újat kezdene.
+- Egy hibás beállítás (pl. fülnév) miatt nem akad el a program indulása.
+- Visszaállítás előtt a program nem töröl régi biztonsági mentést (az épp a kiválasztott is lehetett).
+- Telepítő: egy korábban félretett saját fájlodat (.regi) nem törli; félbeszakadt telepítés után a következő
+  visszakapcsolja az automatikus letöltést, és szól, ha ez nem sikerült; a nyelvváltás nem törli a beállításokat.
+- A Windows ütemezőjét és az Intézőt csak a Windows saját mappájából indítja, idegen azonos nevű programot nem.
+- Az önteszt nem másolja az API-kulcsot az ideiglenes mappába.
+- Letöltő: ha közben visszaállítják a gép óráját, nem vár órákig a következő kérés előtt.
+
 == 2.2.8 (2026-10-22) – hibajavítások ==
 - Letöltő: ha a vírusirtó vagy egy felhőszinkron épp zárolja az állapotfájlt, a Letöltő újrapróbálja, és ha
   így sem sikerül, csak figyelmeztet – a letöltés nem áll le. A már teljes tegnapi napot nem kéri le még egyszer.

@@ -31,16 +31,11 @@ namespace Idojaras
                     if (File.Exists(FilePath)) Guard.Replace(tmp, FilePath, null); else Guard.Move(tmp, FilePath);
                     return "{\"ok\":true}";
                 }
-                try
-                {
-                    if (File.Exists(FilePath))
-                    {
-                        string t = File.ReadAllText(FilePath, Encoding.UTF8);
-                        new JavaScriptSerializer().DeserializeObject(t);
-                        return t;
-                    }
-                }
+                string t = Kozos.StoreFile.Read(FilePath);   // ha most nem olvasható, hibaválasz megy: az alapértékek ne írják felül (2.2.9)
+                if (t == null) return "{}";
+                try { new JavaScriptSerializer().DeserializeObject(t); return t; }
                 catch (Exception ex) { Program.Log("A felulet.json sérült, alapértékekkel indulok: " + ex.Message); }
+                Kozos.StoreFile.KeepCopy(FilePath);
                 return "{}";
             }
         }
@@ -273,7 +268,7 @@ namespace Idojaras
                     // előbb a mostani állapotról is mentés készül, hogy a visszaállítás visszavonható legyen
                     string exe = AppState.L.FindDownloader();
                     if (exe != null)
-                        using (var p = Process.Start(new ProcessStartInfo(exe, "--mentes --most") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = AppState.L.Base }))
+                        using (var p = Process.Start(new ProcessStartInfo(exe, "--mentes --most --megtart") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = AppState.L.Base }))
                             if (p != null && !p.WaitForExit(600000)) { try { p.Kill(); } catch { } }   // nagy adatnál percekig tarthat
                     paused = Kozos.Utemezes.Pause(true);
                     // 1. kibontás ideiglenes fájlokba (a mostani fájlokhoz még nem nyúlunk)
@@ -365,6 +360,7 @@ namespace Idojaras
 
         internal static void KeepSecrets(string tmp, string current)
         {
+            Kozos.StoreFile.Read(current);   // ha most nem olvasható, kivétel: különben a mostani kulcs helyére a mentésbeli kerülne (2.2.9)
             var cur = File.Exists(current) ? Settings.ReadIni(current) : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             var keep = new[] { "ApiKey", "StationId", "ApiBaseUrl" };
             var lines = File.ReadAllLines(tmp, Encoding.UTF8).Where(l =>

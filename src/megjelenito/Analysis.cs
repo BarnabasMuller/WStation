@@ -563,29 +563,28 @@ namespace Idojaras
                     if (File.Exists(path)) Guard.Replace(tmp, path, null); else Guard.Move(tmp, path);
                     return "{\"ok\":true}";
                 }
+                string t = Kozos.StoreFile.Read(path);   // ha most nem olvasható, hibaválasz megy: az üres lista felülírná a naplót (2.2.9)
+                if (t == null) return "[]";
+                string res = null;
                 try
                 {
-                    if (File.Exists(path))
-                    {
-                        string t = File.ReadAllText(path, Encoding.UTF8);
-                        var js = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
-                        var arr = js.DeserializeObject(t) as object[];
-                        if (arr == null) throw new Exception("nem lista");
-                        // betöltéskor is tételenként ellenőrzünk (pl. egy kézzel szerkesztett vagy visszaállított fájl)
-                        int dropped;
-                        var clean = Clean(name, arr, out dropped);
-                        if (dropped == 0) return t;
-                        Program.Log("A " + name + ".json " + dropped + " hibás tételét kihagytam.");
-                        return js.Serialize(clean);
-                    }
+                    var js = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+                    var arr = js.DeserializeObject(t) as object[];
+                    if (arr == null) throw new Exception("nem lista");
+                    // betöltéskor is tételenként ellenőrzünk (pl. egy kézzel szerkesztett vagy visszaállított fájl)
+                    int dropped;
+                    var clean = Clean(name, arr, out dropped);
+                    if (dropped == 0) return t;
+                    Program.Log("A " + name + ".json " + dropped + " hibás tételét kihagytam.");
+                    res = js.Serialize(clean);
                 }
                 catch (Exception ex)
                 {
                     // sérült fájl (pl. kézi szerkesztés): a felület üres listával induljon, a régi tartalom egy másolatban megmarad
                     Program.Log("A " + name + ".json sérült, üres listával indulok: " + ex.Message);
-                    try { string bak = Path.Combine(AppState.L.App, name + "_serult.json"); if (!File.Exists(bak)) Guard.Copy(path, bak); } catch { }
                 }
-                return "[]";
+                Kozos.StoreFile.KeepCopy(path);   // a kihagyott tétel (vagy a sérült fájl) a következő mentéskor eltűnne
+                return res ?? "[]";
             }
         }
 
@@ -660,7 +659,7 @@ namespace Idojaras
             if (method == "POST")
             {
                 Dictionary<string, object> d;
-                try { d = (Dictionary<string, object>)new JavaScriptSerializer().DeserializeObject(body ?? "{}"); }
+                try { d = (Dictionary<string, object>)new JavaScriptSerializer().DeserializeObject(body ?? "{}"); if (d == null) throw new FormatException("üres kérés"); }
                 catch { status = 400; return "{\"error\":\"érvénytelen kérés\"}"; }
                 if (!File.Exists(ini)) { status = 400; return "{\"error\":\"Még nincs beallitasok.ini – előbb indítsd el egyszer a Letöltőt.\"}"; }
                 // előbb minden érték ellenőrzése (típus és tartomány, 2.2.7.1), csak utána írás

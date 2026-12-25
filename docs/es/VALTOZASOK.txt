@@ -1,6 +1,20 @@
 ﻿WSTATION – CAMBIOS
 ===========================
 
+== 2.2.9 (2026-12-25) – correcciones de seguridad y protección de datos ==
+- Si un antivirus o una sincronización en la nube tiene ocupado el archivo del diario del jardín, del registro de
+  carreras, de la pestaña Sequía, de la calibración o de la interfaz, el programa lo reintenta y, si no puede
+  leerlo, avisa del error: ya no lo sobrescribe vacío.
+- Siempre se conserva una copia de un archivo de datos dañado («…_serult.json») antes de empezar uno nuevo.
+- Un ajuste no válido (p. ej. el nombre de una pestaña) ya no impide que el programa arranque.
+- Antes de restaurar no se borra ninguna copia de seguridad antigua (podía ser justo la elegida).
+- Instalador: no borra un archivo tuyo apartado antes (.regi); tras una instalación interrumpida, la siguiente
+  vuelve a activar la descarga automática y avisa si no lo consigue; cambiar de idioma no borra los ajustes.
+- El programador de tareas y el Explorador se inician solo desde la carpeta de Windows, nunca un programa ajeno
+  con el mismo nombre.
+- La autoprueba ya no copia la clave de API a la carpeta temporal.
+- Descargador: si se atrasa el reloj del equipo, no espera horas antes de la siguiente petición.
+
 == 2.2.8 (2026-10-22) – correcciones ==
 - Descargador: si un antivirus o una sincronización en la nube bloquea el archivo de estado, el Descargador lo
   reintenta y, si aun así falla, solo avisa – la descarga ya no se detiene. Un día de ayer ya completo no se
